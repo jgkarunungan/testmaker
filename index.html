@@ -1212,8 +1212,8 @@
                 }
             }
 
-            // 3. Fallback to pre-import backup if state.subjects was empty or missing
-            if (!subjectsLoaded || state.subjects.length === 0) {
+            // 3. Fallback to pre-import backup ONLY if localStorage testmaker_state was completely missing
+            if (!subjectsLoaded) {
                 const preImportBackup = localStorage.getItem('testmaker_pre_import_backup');
                 if (preImportBackup) {
                     try {
@@ -2815,6 +2815,18 @@
             const remaining = state.subjects.filter(s => s.schoolYearId === state.currentSchoolYearId);
             if (state.currentSubjectId === pendingDeleteSubjectId) {
                 state.currentSubjectId = remaining.length > 0 ? remaining[0].id : null;
+            }
+
+            // 4. Remove deleted subject from pre_import_backup so it never reappears on reload
+            const preImportBackupStr = localStorage.getItem('testmaker_pre_import_backup');
+            if (preImportBackupStr) {
+                try {
+                    const backupObj = JSON.parse(preImportBackupStr);
+                    if (Array.isArray(backupObj.subjects)) {
+                        backupObj.subjects = backupObj.subjects.filter(s => !(s.id === pendingDeleteSubjectId && s.schoolYearId === state.currentSchoolYearId));
+                        localStorage.setItem('testmaker_pre_import_backup', JSON.stringify(backupObj));
+                    }
+                } catch(e){}
             }
 
             saveToLocalStorage();

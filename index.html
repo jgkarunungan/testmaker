@@ -2729,11 +2729,11 @@
 
         function openDeleteSubjectModal(subId) {
             const targetId = subId || state.currentSubjectId;
-            const subject = state.subjects.find(s => s.id === targetId && s.schoolYearId === state.currentSchoolYearId);
+            const subject = state.subjects.find(s => s.id === targetId);
             if (!subject) return;
 
             pendingDeleteSubjectId = targetId;
-            const syObj = state.schoolYears.find(sy => sy.id === state.currentSchoolYearId);
+            const syObj = state.schoolYears ? state.schoolYears.find(sy => sy.id === subject.schoolYearId) : null;
 
             const nameElem = document.getElementById('delete-sub-name');
             if (nameElem) nameElem.innerText = subject.name;
@@ -2773,7 +2773,7 @@
         }
 
         function validateDeleteInput() {
-            const subject = state.subjects.find(s => s.id === pendingDeleteSubjectId && s.schoolYearId === state.currentSchoolYearId);
+            const subject = state.subjects.find(s => s.id === pendingDeleteSubjectId);
             if (!subject) return;
 
             const confirmPhrase = (subject.name.trim() || 'DELETE').toLowerCase();
@@ -2803,14 +2803,14 @@
         function executePermanentDeleteSubject() {
             if (!pendingDeleteSubjectId) return;
 
-            const targetSub = state.subjects.find(s => s.id === pendingDeleteSubjectId && s.schoolYearId === state.currentSchoolYearId);
+            const targetSub = state.subjects.find(s => s.id === pendingDeleteSubjectId);
             if (!targetSub) return;
 
             const chk = document.getElementById('delete-include-history');
             const includeHistory = chk ? chk.checked : false;
 
-            // 1. Remove subject & competencies from active school year
-            state.subjects = state.subjects.filter(s => !(s.id === pendingDeleteSubjectId && s.schoolYearId === state.currentSchoolYearId));
+            // 1. Remove subject & competencies by ID
+            state.subjects = state.subjects.filter(s => s.id !== pendingDeleteSubjectId);
 
             // 2. Optionally remove matching history records
             if (includeHistory && Array.isArray(state.history)) {
@@ -2829,7 +2829,7 @@
                 try {
                     const backupObj = JSON.parse(preImportBackupStr);
                     if (Array.isArray(backupObj.subjects)) {
-                        backupObj.subjects = backupObj.subjects.filter(s => !(s.id === pendingDeleteSubjectId && s.schoolYearId === state.currentSchoolYearId));
+                        backupObj.subjects = backupObj.subjects.filter(s => s.id !== pendingDeleteSubjectId);
                         localStorage.setItem('testmaker_pre_import_backup', JSON.stringify(backupObj));
                     }
                 } catch(e){}

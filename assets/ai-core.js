@@ -201,7 +201,15 @@ ${JSON.stringify(systemPrompt, null, 2)}
          ],
          "answer_index": 0,
          "cognitive_level": "Remembering",
-         "rationale": "Clear pedagogical explanation of why the correct answer CONTENT is defensible and why distractors represent common misconceptions. DO NOT reference option letters (e.g. Option A, Choice B) in rationales, as option letters will be shuffled during answer balancing."
+         "rationale": {
+           "correct_explanation": "Pedagogical justification explaining why the content of option index 0 is defensible and correct.",
+           "distractor_explanations": {
+             "0": "Explanation of misconception or rationale for option index 0...",
+             "1": "Explanation of misconception represented by option index 1...",
+             "2": "Explanation of misconception represented by option index 2...",
+             "3": "Explanation of misconception represented by option index 3..."
+           }
+         }
        }
      ]
    }
@@ -410,7 +418,15 @@ ${JSON.stringify(systemPrompt, null, 2)}
          ],
          "answer_index": 0,
          "cognitive_level": "Remembering",
-         "rationale": "Clear pedagogical explanation of why option index 0 is correct and why distractors represent common misconceptions. DO NOT reference option letters in rationales."
+         "rationale": {
+           "correct_explanation": "Pedagogical justification explaining why the content of answer_index is defensible and correct.",
+           "distractor_explanations": {
+             "0": "Explanation of misconception or rationale for option index 0...",
+             "1": "Explanation of misconception represented by option index 1...",
+             "2": "Explanation of misconception represented by option index 2...",
+             "3": "Explanation of misconception represented by option index 3..."
+           }
+         }
        }
      ]
    }

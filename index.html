@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gemini MCQ Architect</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/ai-core.js"></script>
-    <script src="assets/app-state.js"></script>
     <script src="assets/app-logic.js"></script>
-    <script src="assets/app-ui.js"></script>
-    <script src="assets/ai-reviewer.js"></script>
     <script src="assets/ai-scheduler.js"></script>
+    <script src="assets/ai-core.js"></script>
+    <script src="assets/ai-reviewer.js"></script>
     <script src="assets/app-session.js"></script>
+    <script src="assets/agentic-coordinator.js"></script>
+    <script src="assets/app-state.js"></script>
+    <script src="assets/app-ui.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -382,6 +383,43 @@
 
             <div class="flex justify-end mt-4">
                 <button onclick="closeDiagnosticModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bounded Agentic Coordinator Progress Modal (Phase 4) -->
+    <div id="agentic-status-modal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-[120] backdrop-blur-md p-4">
+        <div class="glass w-full max-w-xl p-8 rounded-3xl border border-purple-500/30 shadow-2xl">
+            <div class="flex justify-between items-start mb-6 border-b border-slate-800 pb-4">
+                <div>
+                    <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-brain text-purple-400 animate-pulse"></i> Agentic Assessment Design System
+                    </h3>
+                    <p class="text-slate-400 text-xs mt-1">Autonomous planning, generation, blind quality audit, and closed-loop auto-repair.</p>
+                </div>
+            </div>
+
+            <div class="space-y-4 mb-6">
+                <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 space-y-2">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-slate-400">Coordinator Action:</span>
+                        <strong id="agentic-step-label" class="text-purple-300 font-bold uppercase">OBSERVE & PLAN</strong>
+                    </div>
+                    <div class="w-full bg-slate-950 rounded-full h-3 overflow-hidden border border-slate-800 p-0.5">
+                        <div id="agentic-progress-bar" class="bg-gradient-to-r from-purple-500 via-indigo-500 to-teal-400 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="agentic-status-message" class="text-xs text-slate-300 italic pt-1">Initializing assessment blueprint...</p>
+                </div>
+
+                <!-- Agentic State Log Feed -->
+                <div id="agentic-log-feed" class="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800 text-[11px] font-mono text-slate-400 max-h-36 overflow-y-auto space-y-1 custom-scrollbar">
+                    <div>[00:00] Bounded Agentic Coordinator session starting...</div>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-800/80">
+                <span>Model: <strong id="agentic-model-label" class="text-slate-300">Gemini 3.5 Flash-Lite</strong></span>
+                <span class="text-[10px] bg-purple-500/10 text-purple-300 px-2.5 py-1 rounded-full border border-purple-500/20 font-bold">Max 3 Repairs / Item Enforced</span>
             </div>
         </div>
     </div>
@@ -2414,7 +2452,7 @@
 
         function confirmAndGenerateAssessment() {
             closeAssessmentSetupModal();
-            generateTest(new Event('click'));
+            handleAgenticAssessmentGeneration();
         }
 
         function addCompetencyToBank(bankType) {
@@ -2813,6 +2851,10 @@
             }
         }
 
+        function renderTermTabs() {
+            renderTermBoxes();
+        }
+
         function updateCompetency(compId, field, value) {
             const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
             if (!subject) return;
@@ -3138,6 +3180,109 @@
 
             navigator.clipboard.writeText(aikenText.trim());
             alert("Copied to clipboard in Aiken Format!");
+        }
+
+        async function handleAgenticAssessmentGeneration() {
+            const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
+            if (!subject) return;
+
+            const termKey = state.currentTerm || 'T1';
+            const termComps = (subject.competencies || []).filter(c => (c.term || 'T1') === termKey);
+            const targetComps = termComps.filter(c => c.bank === (activeGenerationTarget || 'S1'));
+
+            if (targetComps.length === 0) {
+                alert("No competencies assigned to this assessment box. Please assign competencies first.");
+                return;
+            }
+
+            const totalExamItems = parseInt(document.getElementById('total-items')?.value || '10', 10);
+            const examTitle = document.getElementById('exam-title')?.value || `${subject.name} Assessment`;
+            const category = document.getElementById('student-category')?.value || 'A';
+
+            // 1. Open Agentic Status HUD Modal
+            const modal = document.getElementById('agentic-status-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            const logFeed = document.getElementById('agentic-log-feed');
+            if (logFeed) logFeed.innerHTML = '<div>[00:00] Bounded Agentic Coordinator session starting...</div>';
+
+            const addLog = (msg) => {
+                if (!logFeed) return;
+                const timeStr = new Date().toTimeString().split(' ')[0];
+                const div = document.createElement('div');
+                div.innerText = `[${timeStr}] ${msg}`;
+                logFeed.appendChild(div);
+                logFeed.scrollTop = logFeed.scrollHeight;
+            };
+
+            try {
+                // 2. Initialize Agentic Coordinator Session
+                const coordSession = AgenticCoordinator.createSession(
+                    subject,
+                    targetComps,
+                    totalExamItems,
+                    category,
+                    examTitle,
+                    {
+                        apiKey: state.apiKey,
+                        selectedModel: state.selectedModel,
+                        thinkingLevel: state.thinkingLevel
+                    }
+                );
+
+                // 3. Run Agentic Coordinator Decision Loop with Live HUD Updates
+                await AgenticCoordinator.runCoordinatorLoop({
+                    apiKey: state.apiKey,
+                    onProgress: (stepState, action, reason, session) => {
+                        const stepElem = document.getElementById('agentic-step-label');
+                        if (stepElem) stepElem.innerText = action;
+
+                        const msgElem = document.getElementById('agentic-status-message');
+                        if (msgElem) msgElem.innerText = reason;
+
+                        addLog(`${action}: ${reason}`);
+
+                        // Update progress bar
+                        const appSess = AppSession.loadSavedSession();
+                        const totalSlots = appSess ? appSess.blueprintSlots.length : totalExamItems;
+                        const acceptedSlots = appSess ? appSess.blueprintSlots.filter(s => s.status === 'ACCEPTED').length : 0;
+                        const pct = Math.round((acceptedSlots / totalSlots) * 100);
+
+                        const barElem = document.getElementById('agentic-progress-bar');
+                        if (barElem) barElem.style.width = `${pct}%`;
+                    },
+                    onThrottled: (waitMs) => {
+                        addLog(`Quota Rate Limited: Waiting ${Math.ceil(waitMs/1000)}s for rolling 60s budget...`);
+                    }
+                });
+
+                // 4. Render Final Results and Review Report
+                const snapshotResults = AgenticCoordinator.buildResultsSnapshotFromBlueprint();
+                if (snapshotResults && snapshotResults.length > 0) {
+                    showResults(snapshotResults);
+
+                    // Render AI Quality Review Report UI inside Results Modal
+                    const reportContainer = document.getElementById('quality-review-container');
+                    if (reportContainer && AgenticCoordinator.activeSession?.reviewReport) {
+                        AIReviewer.renderReviewReportUI(reportContainer, AgenticCoordinator.activeSession.reviewReport, false);
+                    }
+                }
+
+            } catch (error) {
+                console.error("Agentic Generation Error:", error);
+                addLog(`ERROR: ${error.message}`);
+                alert(`Agentic Generation Error: ${error.message}`);
+            } finally {
+                setTimeout(() => {
+                    if (modal) {
+                        modal.classList.add('hidden');
+                        modal.classList.remove('flex');
+                    }
+                }, 1500);
+            }
         }
 
         function closeResults() {
@@ -4510,8 +4655,8 @@
                 }
             }
 
-            migrateStateV6();
             saveToLocalStorage();
+            migrateStateV6();
             closeImportPreviewModal();
 
             renderSchoolYears();

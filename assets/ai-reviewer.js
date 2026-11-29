@@ -680,10 +680,22 @@ ${JSON.stringify(stageBBatch, null, 2)}
             });
         }
 
-        // 6. Mandatory Rationale Validation (Position, Index & Semantic Mapping Checks)
+        // 6. Mandatory Rationale Validation (Position, Structured Object & Semantic Contradiction Checks)
         let rationaleContradiction = false;
         let rationaleMappingError = false;
-        const rationaleText = origQuestion.rationale || '';
+        let rationaleText = '';
+
+        if (typeof origQuestion.rationale === 'string') {
+            rationaleText = origQuestion.rationale;
+        } else if (origQuestion.rationale && typeof origQuestion.rationale === 'object') {
+            const correctExp = origQuestion.rationale.correct_explanation || '';
+            const distExps = origQuestion.rationale.distractor_explanations;
+            let distStr = '';
+            if (distExps && typeof distExps === 'object') {
+                distStr = Object.values(distExps).join(' ');
+            }
+            rationaleText = `${correctExp} ${distStr}`.trim();
+        }
         if (rationaleText.trim().length > 0) {
             // Position letter / index affirmative contradiction check (e.g. "Option A is correct", "Option index 1 is correct")
             const matchLetterCorrect = rationaleText.match(/\b(?:option|choice|letter)\s+([a-d])\s+(?:is|represents|shows)?\s*(?:the\s+)?(?:correct|right|best|true|defensible)\b/i);

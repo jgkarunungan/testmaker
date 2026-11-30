@@ -327,6 +327,7 @@ const AIReviewer = {
             if (!aiReview) {
                 itemReports.push({
                     itemId,
+                    slotId: origMeta?.slotId || null,
                     competency: item.competency,
                     questionStem: AppLogic.getItemStem(origQuestion),
                     options: origQuestion.options,
@@ -373,8 +374,9 @@ const AIReviewer = {
 
             itemReports.push({
                 itemId,
+                slotId: origMeta?.slotId || null,
                 competency: item.competency,
-                questionStem: origQuestion.question,
+                questionStem: AppLogic.getItemStem(origQuestion),
                 options: origQuestion.options,
                 originalAnswerIndex: origQuestion.answer_index,
                 originalCognitiveLevel: origQuestion.cognitive_level,
@@ -435,26 +437,33 @@ STRICT MULTIPLE-CHOICE FORMAT REQUIREMENT:
 - All items MUST be 4-option multiple-choice questions (indices 0, 1, 2, 3).
 - Exactly ONE option must be defensibly correct.
 
-REVISED BLOOM'S COGNITIVE DIFFICULTY CALIBRATION RUBRIC (SENIOR HIGH SCHOOL):
-- "Remembering": Straightforward recall or recognition of taught facts/terms. Accessible and direct, testing preparation. Do NOT penalize Remembering items for being direct unless distractors are absurd or choices contain answer giveaways.
-- "Understanding": Explaining, interpreting, or comparing taught concepts. Must not simply repeat the stimulus statement verbatim.
-- "Applying": Using taught principles in a realistic Senior High School scenario.
-- "Analyzing": Examining relationships, assumptions, evidence, or cause/consequence. Must require analytical mental operation.
-- "Evaluating": Judging alternatives against explicit taught criteria. Must present credible options with exactly ONE best choice.
+COGNITIVE-LEVEL CALIBRATION:
+- Judge the mental operation required to answer against the item's assigned Bloom level. Do not infer difficulty from the length of the stimulus or stem.
+- "Remembering" may be direct and brief. Do not penalize a straightforward recall question for lacking a complex scenario.
+- "Understanding" may ask for a concise interpretation or explanation of a taught idea.
+- "Applying" requires using a taught rule or idea in a suitable situation; use only as much context as needed.
+- "Analyzing" requires examining a relationship, evidence, assumption, or cause.
+- "Evaluating" requires judging an option against stated or taught criteria.
+- Mark a cognitive mismatch only when the required mental operation materially differs from the assigned level.
 
-MANDATORY DISTRACTOR-BY-DISTRACTOR EVALUATION:
-You MUST evaluate EACH of the 4 options individually in "distractor_assessment" under keys "0", "1", "2", and "3":
-- Indicate whether option is plausible for a partially knowledgeable student.
-- State the specific misconception or reasoning error represented by that option.
+REVIEW PRIORITY:
+1. Is the item answerable, in scope, and aligned with its assigned cognitive level?
+2. Is there exactly one defensible correct answer and a usable answer key?
+3. Is there a serious clarity or answer giveaway problem?
+Treat preferred wording, scenario richness, option length, and non-ideal-but-usable distractors as suggestions. Do not recommend rewriting a valid on-level item merely to make it more sophisticated.
+- Severity calibration: CRITICAL only for invalid format, no/multiple defensible answers, answer-key conflict, or a direct answer giveaway. MAJOR only for a genuine scope or cognitive-level failure. Use WARNING for subjective quality concerns.
+
+OPTION REVIEW:
+Review each option and note obvious giveaways or implausible choices when present. Explain useful misconception patterns when clear, but do not require every distractor to represent a distinct, precisely named misconception for the item to pass.
 
 RECOMMENDED STATUS OPTIONS:
-- "KEEP": Valid 4-option MCQ, cognitively aligned, meaningful challenge, credible distractors, no essential defects.
-- "IMPROVE_TOO_TRIVIAL": Correct level but excessively obvious due to absurd distractors, answer clues, or trivial choices.
-- "IMPROVE_TOO_DIFFICULT": Excessive complexity, unfamiliar required concepts, or graduate-level reading burden.
-- "IMPROVE_COGNITIVE_MISMATCH": Required mental operation does not match assigned cognitive level (e.g. factual recall falsely labeled Analyzing).
-- "IMPROVE_OTHER": Repairable option length giveaway, minor clarity issue, or minor scope drift.
-- "REPLACE": Fundamental validity error (multiple correct answers, no correct answer, unanswerable task, severe answer leakage, or non-MCQ format).
-- "TEACHER_REVIEW": Domain ambiguity or uncertain cognitive ceiling requiring human judgment.
+- "KEEP": Answerable, in scope, and aligned with the assigned cognitive operation. Direct, simple items are appropriate when the level calls for them.
+- "IMPROVE_TOO_TRIVIAL": Use only when a giveaway or unusable option lets students guess without knowing the content.
+- "IMPROVE_TOO_DIFFICULT": Use only when untaught knowledge or unnecessary reading burden prevents students from demonstrating the assigned operation.
+- "IMPROVE_COGNITIVE_MISMATCH": The required mental operation materially differs from the assigned level.
+- "IMPROVE_OTHER": A material clarity or scope concern; minor style preferences belong in warning notes.
+- "REPLACE": Fundamental validity error such as no defensible answer, multiple defensible answers, or unusable MCQ format.
+- "TEACHER_REVIEW": Material ambiguity or uncertainty that requires human judgment. Never recommend an automatic rewrite for this status.
 
 JSON OUTPUT SCHEMA:
 Return ONLY a valid JSON object matching this schema (NO MARKDOWN, NO COMMENTS):
@@ -475,22 +484,15 @@ Return ONLY a valid JSON object matching this schema (NO MARKDOWN, NO COMMENTS):
       "stem_clarity": "CLEAR",
       "distractor_assessment": {
         "0": { "plausible": false, "misconception": "Correct answer choice" },
-        "1": { "plausible": true, "misconception": "Believable misconception regarding subjective preference" },
-        "2": { "plausible": true, "misconception": "Confuses popularity with empirical truth" },
-        "3": { "plausible": true, "misconception": "Confuses speculation with fact" }
+        "1": { "plausible": true, "misconception": "A common misunderstanding, when identifiable" },
+        "2": { "plausible": true, "misconception": "A reasonable incorrect choice" },
+        "3": { "plausible": true, "misconception": "A reasonable incorrect choice" }
       },
       "option_length_warning": false,
       "concept_overlap_warning": false,
       "recommended_status": "KEEP",
-      "issues": [
-        {
-          "criterion": "Distractor Plausibility",
-          "severity": "WARNING",
-          "explanation": "Option C is obviously absurd.",
-          "suggested_correction": "Replace Option C with a plausible misconception."
-        }
-      ],
-      "reviewer_explanation": "Concise summary of pedagogical audit."
+      "issues": [],
+      "reviewer_explanation": "Concise summary of answerability and cognitive-level alignment."
     }
   ]
 }
@@ -595,8 +597,10 @@ ${JSON.stringify(stageBBatch, null, 2)}
         if (!isValidReview) {
             return {
                 normalizedStatus: 'UNASSESSED',
-                finalStatus: 'UNASSESSED',
+                finalStatus: 'TEACHER_REVIEW',
                 isUnassessed: true,
+                autoRepairEligible: false,
+                requiresTeacherReview: true,
                 solvedIndex: null,
                 solvedLetter: null,
                 defensibleIndices: [],
@@ -636,13 +640,10 @@ ${JSON.stringify(stageBBatch, null, 2)}
             ('0' in distAss) && ('1' in distAss) && ('2' in distAss) && ('3' in distAss);
 
         if (!hasFullDistractorEval) {
-            finalStatus = 'INCOMPLETE_REVIEW';
-            normalizedStatus = 'INCOMPLETE_REVIEW';
-            issues.unshift({
-                criterion: "Review Schema Completeness",
-                severity: "WARNING",
-                explanation: "AI reviewer output omitted mandatory per-option distractor evaluations.",
-                suggested_correction: "Re-run review for complete item audit."
+            issues.push({
+                criterion: "Optional Distractor Notes",
+                severity: "INFO",
+                explanation: "The reviewer omitted some optional per-option notes; this does not block an otherwise complete item review."
             });
         }
 
@@ -876,26 +877,42 @@ ${JSON.stringify(stageBBatch, null, 2)}
             });
         }
 
-        // 8. THREE-TIER SEVERITY ACCEPTANCE RULE ENFORCEMENT
-        // - CRITICAL: Cannot receive KEEP under any circumstances (forces REPLACE or IMPROVE).
-        // - MAJOR: Cannot receive KEEP while unresolved (forces IMPROVE / TEACHER_REVIEW).
-        // - WARNING / MINOR: May receive KEEP with warning recorded.
-        const hasCriticalIssue = issues.some(i => i.severity === 'CRITICAL') || answerKeyDiscrepancy || defensibleIndices.length !== 1 || answerLeakage || rationaleContradiction || !hasFourOptions;
-        const hasMajorIssue = issues.some(i => i.severity === 'MAJOR');
+        // Only clear correctness, scope, or cognitive-alignment defects trigger automatic repair.
+        const instructionalCoverage = aiReview.instructional_coverage !== false;
+        const competencyAlignment = aiReview.competency_alignment !== false;
+        const requiresTeacherReview = normalizedStatus === 'TEACHER_REVIEW';
+        const fundamentalValidityFailure = !hasFourOptions ||
+            answerKeyDiscrepancy ||
+            uniquenessStatus !== 'UNIQUE_CORRECT' ||
+            defensibleIndices.length !== 1;
+        const autoRepairEligible = !requiresTeacherReview && (
+            normalizedStatus === 'REPLACE' ||
+            fundamentalValidityFailure ||
+            cognitiveLevelMismatch ||
+            answerLeakage ||
+            rationaleContradiction ||
+            rationaleMappingError ||
+            !instructionalCoverage ||
+            !competencyAlignment
+        );
 
-        if (finalStatus === 'KEEP') {
-            if (hasCriticalIssue) {
-                finalStatus = (defensibleIndices.length !== 1 || answerKeyDiscrepancy || !hasFourOptions) ? 'REPLACE' : 'IMPROVE';
-                if (normalizedStatus === 'KEEP') normalizedStatus = 'IMPROVE_OTHER';
-            } else if (hasMajorIssue) {
-                finalStatus = 'IMPROVE';
-                if (normalizedStatus === 'KEEP') normalizedStatus = 'IMPROVE_OTHER';
-            }
+        if (requiresTeacherReview) {
+            finalStatus = 'TEACHER_REVIEW';
+        } else if (autoRepairEligible) {
+            finalStatus = fundamentalValidityFailure ? 'REPLACE' : 'IMPROVE';
+        } else {
+            // Keep usable items. Non-blocking reviewer preferences remain visible as notes.
+            finalStatus = 'KEEP';
         }
 
         return {
             normalizedStatus,
             finalStatus,
+            autoRepairEligible,
+            requiresTeacherReview,
+            instructionalCoverage,
+            competencyAlignment,
+            rationaleMappingError,
             solvedIndex,
             defensibleIndices,
             uniquenessStatus,
@@ -1089,6 +1106,17 @@ ${JSON.stringify(stageBBatch, null, 2)}
                 </div>
             </div>
 
+            ${(() => {
+                const suggestionCount = report.itemReports.filter(item =>
+                    item.finalStatus === 'KEEP' && (item.normalizedStatus || '').startsWith('IMPROVE')).length;
+                return suggestionCount > 0 ? `
+                    <div class="p-3 bg-slate-900 border border-slate-700 rounded-2xl mb-4 text-xs text-slate-300">
+                        <strong class="text-slate-100">${suggestionCount} optional review note(s).</strong>
+                        These items remain unchanged because they meet the assigned level and core validity checks.
+                    </div>
+                ` : '';
+            })()}
+
             <!-- Targeted Regeneration Action Banner -->
             ${(() => {
                 const actionableCount = (summary.improveCount || 0) + (summary.replaceCount || 0);
@@ -1142,7 +1170,7 @@ ${JSON.stringify(stageBBatch, null, 2)}
                     <div class="bg-slate-950/70 border border-slate-800 p-5 rounded-2xl">
                         <div class="flex flex-wrap justify-between items-start gap-2 mb-3">
                             <div class="flex items-center gap-2">
-                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border ${statusBadgeColor(item.finalStatus)}">
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border ${statusBadgeColor(item.normalizedStatus?.startsWith('IMPROVE') && item.finalStatus === 'KEEP' ? 'IMPROVE' : item.finalStatus)}">
                                     ${item.normalizedStatus || item.finalStatus}
                                 </span>
                                 <span class="text-xs font-bold text-slate-300">Q${idx + 1}. ${item.competency}</span>

@@ -22,7 +22,8 @@ function engine() {
     }
     run(`
         function question(text, level = 'Remembering') {
-            return { question: text, options: ['A', 'B', 'C', 'D'], answer_index: 0,
+            return { stimulus: 'A brief classroom context.', stem: text, question: text,
+                options: ['A', 'B', 'C', 'D'], answer_index: 0,
                 cognitive_level: level, rationale: 'Explanation' };
         }
         const snapshot = [{ subjectName: 'Science', category: 'B', competency: 'Forces',

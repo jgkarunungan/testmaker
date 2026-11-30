@@ -277,38 +277,53 @@ const AppSession = {
 
         let correctedCount = 0;
         itemReports.forEach(report => {
-            if (report.decision === 'IMPROVE' || report.decision === 'REPLACE') {
-                const slot = session.blueprintSlots.find(s => s.slotId === report.slotId || s.slotId === report.itemId);
-                if (slot && slot.acceptedQuestion) {
-                    const q = slot.acceptedQuestion;
-                    const blindSolvedIndex = report.independentBestAnswerIndex;
-                    const hasValidSolvedIndex = Number.isInteger(blindSolvedIndex) && blindSolvedIndex >= 0 && blindSolvedIndex <= 3;
-                    const noFormatError = Array.isArray(q.options) && q.options.length === 4 && new Set(q.options.map(o => (o||'').trim().toLowerCase())).size === 4;
-                    const bloomMatches = (report.independentlyAssessedCognitiveLevel === slot.plannedBloomLevel);
-                    const noRationaleContradiction = !report.rationaleFindings?.rationale_position_contradiction && !report.rationaleFindings?.key_discrepancy;
+            if (!report.answerKeyDiscrepancy) return;
 
-                    if (hasValidSolvedIndex && noFormatError && bloomMatches && noRationaleContradiction && blindSolvedIndex !== q.answer_index) {
-                        const oldIdx = q.answer_index;
-                        q.answer_index = blindSolvedIndex;
-                        if (q.rationale_details && Array.isArray(q.option_ids)) {
-                            q.rationale_details.correct_option_id = q.option_ids[blindSolvedIndex];
-                        }
+            const slot = session.blueprintSlots.find(s => s.slotId === report.slotId || s.slotId === report.itemId);
+            if (!slot || !slot.acceptedQuestion) return;
 
-                        slot.actionStatus = "KEY_CORRECTED";
-                        slot.repairHistory.push({
-                            attemptNumber: slot.repairAttempts,
-                            action: "SAFE_KEY_CORRECTED",
-                            oldAnswerIndex: oldIdx,
-                            newAnswerIndex: blindSolvedIndex,
-                            timestamp: new Date().toISOString()
-                        });
+            const q = slot.acceptedQuestion;
+            const blindSolvedIndex = Number.isInteger(report.solvedIndex)
+                ? report.solvedIndex
+                : report.independentBestAnswerIndex;
+            const hasValidSolvedIndex = Number.isInteger(blindSolvedIndex) && blindSolvedIndex >= 0 && blindSolvedIndex <= 3;
+            const noFormatError = Array.isArray(q.options) && q.options.length === 4 &&
+                new Set(q.options.map(o => (o || '').trim().toLowerCase())).size === 4;
+            const bloomMatches = report.cognitiveLevelMismatch !== true &&
+                (report.actualCognitiveLevel
+                    ? report.actualCognitiveLevel === slot.plannedBloomLevel
+                    : report.independentlyAssessedCognitiveLevel === slot.plannedBloomLevel);
+            const oneDefensibleAnswer = report.uniquenessStatus === 'UNIQUE_CORRECT' &&
+                (!Array.isArray(report.defensibleIndices) || report.defensibleIndices.length === 1);
+            const noOtherHardDefect = !report.answerLeakage && !report.rationaleContradiction &&
+                !report.rationaleMappingError && report.instructionalCoverage !== false &&
+                report.competencyAlignment !== false;
 
-                        report.decision = "PASS";
-                        report.actionTaken = "SAFE_KEY_CORRECTED";
-                        correctedCount++;
-                    }
-                }
+            if (!hasValidSolvedIndex || !noFormatError || !bloomMatches ||
+                !oneDefensibleAnswer || !noOtherHardDefect || blindSolvedIndex === q.answer_index) return;
+
+            const oldIdx = q.answer_index;
+            q.answer_index = blindSolvedIndex;
+            if (q.rationale_details && Array.isArray(q.option_ids)) {
+                q.rationale_details.correct_option_id = q.option_ids[blindSolvedIndex];
             }
+
+            slot.actionStatus = "KEY_CORRECTED";
+            slot.repairHistory.push({
+                attemptNumber: slot.repairAttempts,
+                action: "SAFE_KEY_CORRECTED",
+                oldAnswerIndex: oldIdx,
+                newAnswerIndex: blindSolvedIndex,
+                timestamp: new Date().toISOString()
+            });
+
+            report.answerKeyDiscrepancy = false;
+            report.autoRepairEligible = false;
+            report.finalStatus = 'KEEP';
+            report.normalizedStatus = 'KEEP';
+            report.decision = "PASS";
+            report.actionTaken = "SAFE_KEY_CORRECTED";
+            correctedCount++;
         });
 
         this.saveSession();
@@ -323,7 +338,7 @@ const AppSession = {
 
         const pendingSlots = [];
         itemReports.forEach(report => {
-            if (report.decision === 'IMPROVE' || report.decision === 'REPLACE') {
+            if (AppLogic.isAutoRepairEligible(report)) {
                 const slot = session.blueprintSlots.find(s => s.slotId === report.slotId || s.slotId === report.itemId);
                 if (slot && (slot.repairAttempts || 0) < 2) {
                     slot.rejectionFinding = report.issues ? report.issues.join(' | ') : "Failed quality review.";

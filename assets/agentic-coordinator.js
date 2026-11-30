@@ -133,7 +133,7 @@ const AgenticCoordinator = {
 
                     case 'ESCALATE_TO_TEACHER':
                         session.stepState = 'ESCALATED';
-                        session.lastMessage = "Unresolvable quality issues detected after maximum repair attempts. Escalated for teacher review.";
+                        session.lastMessage = nextAction.reason;
                         this.saveSession();
                         break;
 
@@ -190,29 +190,33 @@ const AgenticCoordinator = {
             };
         }
 
-        // Condition 3: Quality audit complete; evaluate item reports for replaceable or improvable defects
+        // Condition 3: Repair only clear correctness, scope, or cognitive-level defects.
         const reports = session.reviewReport.itemReports || [];
-        const defectiveItems = reports.filter(item => {
-            if (item.finalStatus === 'KEEP') return false;
-
-            const attempts = session.itemRepairCounts[item.itemId] || 0;
-            return attempts < 3; // Only attempt repair if repair count < 3
-        });
+        const defectiveItems = reports.filter(item =>
+            AppLogic.isAutoRepairEligible(item) &&
+            (session.itemRepairCounts[item.itemId] || 0) < 3);
 
         if (defectiveItems.length > 0) {
             session.stepState = 'REPAIRING';
             return {
                 action: 'REPAIR_DEFECTIVE_ITEMS',
-                reason: `Found ${defectiveItems.length} flagged items requiring targeted AI repair.`
+                reason: `Repairing ${defectiveItems.length} items with clear correctness, scope, or cognitive-level defects.`
             };
         }
 
-        // Condition 4: Check if any items failed repair 3 times (Max attempts exceeded)
-        const unresolvableItems = reports.filter(item => {
-            if (item.finalStatus === 'KEEP') return false;
-            const attempts = session.itemRepairCounts[item.itemId] || 0;
-            return attempts >= 3;
-        });
+        // Condition 4: Stop for teacher judgment when a review is uncertain or incomplete.
+        const teacherReviewItems = reports.filter(item => AppLogic.requiresTeacherReview(item));
+        if (teacherReviewItems.length > 0) {
+            return {
+                action: 'ESCALATE_TO_TEACHER',
+                reason: `${teacherReviewItems.length} item(s) need teacher review because the audit was uncertain or incomplete.`
+            };
+        }
+
+        // Condition 5: Check if any clear defects exhausted the repair limit.
+        const unresolvableItems = reports.filter(item =>
+            AppLogic.isAutoRepairEligible(item) &&
+            (session.itemRepairCounts[item.itemId] || 0) >= 3);
 
         if (unresolvableItems.length > 0) {
             return {
@@ -363,7 +367,7 @@ const AgenticCoordinator = {
         const appSess = AppSession.loadSavedSession();
         if (!appSess) throw new Error("AppSession not found for repair execution.");
         const defectiveReports = session.reviewReport.itemReports.filter(item =>
-            item.finalStatus !== 'KEEP' && (session.itemRepairCounts[item.itemId] || 0) < 3);
+            AppLogic.isAutoRepairEligible(item) && (session.itemRepairCounts[item.itemId] || 0) < 3);
         const total = defectiveReports.length;
 
         // Repairs invalidate the audit, including when a request fails partway through a round.

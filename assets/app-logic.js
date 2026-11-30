@@ -46,6 +46,35 @@ const AppLogic = {
         return { isValid: true };
     },
 
+    // Keep automated repair focused on defects that affect correctness, scope, or the assigned Bloom operation.
+    isAutoRepairEligible(report) {
+        if (!report || report.requiresTeacherReview === true) return false;
+        if (typeof report.autoRepairEligible === 'boolean') return report.autoRepairEligible;
+
+        const status = report.finalStatus || report.decision || report.normalizedStatus;
+        if (status === 'REPLACE') return true;
+
+        return status === 'IMPROVE' && (
+            report.cognitiveLevelMismatch === true ||
+            report.answerKeyDiscrepancy === true ||
+            report.answerLeakage === true ||
+            report.rationaleContradiction === true ||
+            report.rationaleMappingError === true ||
+            report.instructionalCoverage === false ||
+            report.competencyAlignment === false ||
+            report.hasFormatFailure === true ||
+            report.uniquenessStatus === 'MULTIPLE_CORRECT' ||
+            (Array.isArray(report.defensibleIndices) && report.defensibleIndices.length !== 1)
+        );
+    },
+
+    requiresTeacherReview(report) {
+        if (!report) return false;
+        if (report.requiresTeacherReview === true) return true;
+        const status = report.finalStatus || report.normalizedStatus;
+        return ['TEACHER_REVIEW', 'UNASSESSED', 'UNREVIEWED', 'INCOMPLETE_REVIEW'].includes(status);
+    },
+
     // Keep cards, coverage previews, and both generation paths on the same scope.
     getAssessmentCompetencies(subject, termKey, target, coverageOverride) {
         const termComps = (subject?.competencies || []).filter(c => (c.term || 'T1') === termKey);

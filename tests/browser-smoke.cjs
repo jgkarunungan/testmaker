@@ -88,7 +88,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.8');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.4.9');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -150,7 +150,8 @@ async function main() {
             state.subjects[0].assessmentItemCounts.T2.TERM = 6;
             const originalCreateSession = AgenticCoordinator.createSession;
             window.makeSmokeQuestion = text => ({
-                question: text, options: ['First', 'Second', 'Third', 'Fourth'],
+                stimulus: 'A brief classroom context.', stem: text, question: text,
+                options: ['First', 'Second', 'Third', 'Fourth'],
                 answer_index: 0, cognitive_level: 'Remembering', rationale: 'Explanation'
             });
             AgenticCoordinator.createSession = function(...args) {
@@ -162,7 +163,7 @@ async function main() {
                 AppSession.saveSession();
                 AppReviewSession.createSession(this.buildResultsSnapshotFromBlueprint(), { selectedModel: state.selectedModel });
                 session.reviewReport = { itemReports: [{
-                    itemId: 'c1-q0', competency: 'Analyze motion', finalStatus: 'IMPROVE',
+                    itemId: 'c1-q0', competency: 'Analyze motion', finalStatus: 'IMPROVE', autoRepairEligible: true,
                     issues: [{ criterion: 'Clarity', severity: 'MAJOR', explanation: 'Clarify the question' }]
                 }] };
                 return session;
@@ -198,7 +199,7 @@ async function main() {
         assert.deepEqual(await evaluate('smokeAlerts'), []);
         assert.deepEqual(pageErrors, []);
         assert.deepEqual(await evaluate(`(() => {
-            const element = document.querySelector('#results-content [data-field="question"]');
+            const element = document.querySelector('#results-content [data-field="stem"]');
             const styles = getComputedStyle(element);
             return [styles.color, styles.backgroundColor];
         })()`), ['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);

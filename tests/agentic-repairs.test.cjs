@@ -22,8 +22,9 @@ function harness() {
     }
     run(`
         function question(text) {
-            return { question: text, options: ['First', 'Second', 'Third', 'Fourth'],
-                answer_index: 0, cognitive_level: 'Remembering', rationale: 'Explanation' };
+            return { stimulus: 'A brief classroom context.', stem: text, question: text,
+                options: ['First', 'Second', 'Third', 'Fourth'], answer_index: 0,
+                cognitive_level: 'Remembering', rationale: 'Explanation' };
         }
         AgenticCoordinator.createSession({ name: 'Science' }, [
             { title: 'First competency', hours: 5 },
@@ -38,7 +39,7 @@ function harness() {
         AppReviewSession.createSession(snapshot, { selectedModel: 'test-model' });
         const targetId = 'c1-q0';
         const repairReport = {
-            itemId: targetId, competency: 'Second competency', finalStatus: 'IMPROVE',
+            itemId: targetId, competency: 'Second competency', finalStatus: 'IMPROVE', autoRepairEligible: true,
             issues: [{ criterion: 'Clarity', severity: 'MAJOR', explanation: 'Revise wording' }]
         };
         AgenticCoordinator.activeSession.reviewReport = { itemReports: [repairReport] };

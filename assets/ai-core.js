@@ -400,8 +400,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
 
 4. MANDATORY THREE-PART ITEM STRUCTURE & DISTRACTOR RULES:
    - Every item MUST have a separate "stimulus" and "stem" field. Never combine them into one field.
-   - "stimulus": A concise educational situation, case, source, or scenario relevant to the competency, without revealing the answer.
-   - "stem": A direct question or task based on the stimulus, written to require the exact Bloom level assigned to this slot. Do not repeat the stimulus.
+   - "stimulus": A concise educational context relevant to the competency, without revealing the answer. Use only as much context as the assigned cognitive operation needs; a brief factual setup is appropriate for Remembering.
+   - "stem": A direct question or task based on the stimulus, written to require the exact Bloom level assigned to this slot. Do not add extra steps, concepts, or reading burden that the slot does not require.
    - Generate the stimulus first, then the stem, then exactly four answer options. The stem must make sense with its stimulus.
    - THREE CREDIBLE MISCONCEPTION DISTRACTORS: represent realistic student misunderstandings (e.g., confusing related concepts, reversing cause/effect, applying rules to wrong contexts, overgeneralizing).
    - NO ABSURD DISTRACTORS & NO EXTREME ABSOLUTES: forbid joke choices or artificial "always/never/completely" giveaways.
@@ -526,8 +526,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
 
 4. MANDATORY THREE-PART STRUCTURE & DISTRACTOR MISCONCEPTION ENGINEERING:
    - CANONICAL THREE-PART ITEM STRUCTURE: Every question MUST have separate "stimulus" and "stem" fields.
-     * "stimulus": A real-world scenario, short case study, media situation, or source description relevant to the competency (~100-250 characters).
-     * "stem": The specific direct question or task that students must answer based on the stimulus (1-2 sentences, ~80-150 characters). Do NOT repeat the stimulus in the stem.
+     * "stimulus": A concise context relevant to the competency. Keep it brief for Remembering and Understanding; use a scenario only when the assigned operation needs one.
+     * "stem": A direct question or task that measures the assigned cognitive operation. Do NOT repeat the stimulus or add unnecessary steps or reading burden.
    - Construct exactly 3 distractors for each question from realistic, subject-specific student misconceptions:
      * Confusing two related taught concepts.
      * Reversing cause and effect relationships.

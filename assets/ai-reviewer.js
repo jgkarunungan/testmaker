@@ -159,7 +159,28 @@ const AIReviewer = {
 
         // Check if saved session matches active examination fingerprint AND reviewer model
         if (!session || session.contentFingerprint !== currentFingerprint || session.reviewerModel !== activeModel || session.status === 'COMPLETED') {
+            const previous = session;
             session = AppReviewSession.createSession(resultsSnapshot, options);
+            if (options.reuseUnchangedReviews && previous?.reviewerModel === session.reviewerModel &&
+                previous.thinkingLevel === session.thinkingLevel &&
+                previous.subjectName === session.subjectName && previous.category === session.category) {
+                for (const item of session.reviewBatchItems) {
+                    const id = item.item_id;
+                    const oldItem = previous.originalItemMap?.[id];
+                    const newItem = session.originalItemMap[id];
+                    const review = previous.itemReviewMap?.[id];
+                    const validReview = Number.isInteger(review?.independent_best_answer_index)
+                        && review.independent_best_answer_index >= 0 && review.independent_best_answer_index <= 3;
+                    if (validReview && previous.completedItemIds?.includes(id) && oldItem &&
+                        oldItem.competency === newItem.competency && oldItem.notes === newItem.notes &&
+                        JSON.stringify(oldItem.question) === JSON.stringify(newItem.question)) {
+                        session.itemReviewMap[id] = JSON.parse(JSON.stringify(review));
+                        session.completedItemIds.push(id);
+                    }
+                }
+                AppReviewSession.saveSession();
+                options.onReuse?.(session.completedItemIds.length, session.totalItems);
+            }
         } else {
             session.status = 'IN_PROGRESS';
             AppReviewSession.saveSession();

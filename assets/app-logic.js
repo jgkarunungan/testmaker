@@ -5,6 +5,20 @@
 const AppLogic = {
     bloomLevels: ['Remembering', 'Understanding', 'Applying', 'Analyzing', 'Evaluating'],
 
+    estimateInitialRequests(slots) {
+        const generationGroups = new Map();
+        const reviewGroups = new Map();
+        slots.forEach(slot => {
+            const key = slot.competencyIndex + ':' + slot.plannedBloomLevel;
+            generationGroups.set(key, (generationGroups.get(key) || 0) + 1);
+            const reviewKey = slot.competencyTitle;
+            reviewGroups.set(reviewKey, (reviewGroups.get(reviewKey) || 0) + 1);
+        });
+        const generation = [...generationGroups.values()].reduce((sum, count) => sum + Math.ceil(count / 6), 0);
+        const review = [...reviewGroups.values()].reduce((sum, count) => sum + Math.ceil(count / 10), 0);
+        return { generation, review, total: generation + review };
+    },
+
     getCompetencyCeiling(comp) {
         const explicit = comp.cognitiveCeiling || comp.identified_competency_level;
         if (this.bloomLevels.includes(explicit)) return explicit;

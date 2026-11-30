@@ -34,6 +34,8 @@ const AgenticCoordinator = {
             examTitle: examTitle || 'Assessment',
             category: category,
             totalItems: totalExamItems,
+            batchSize: 6,
+            estimatedInitialRequests: AppLogic.estimateInitialRequests(session.blueprintSlots),
             apiKey: apiKey,
             selectedModel: model,
             thinkingLevel: thinkingLevel,
@@ -114,7 +116,7 @@ const AgenticCoordinator = {
                 switch (nextAction.action) {
 
                     case 'GENERATE_MICRO_BATCH':
-                        await this.executeGenerateMicroBatch(session, onThrottled);
+                        await this.executeGenerateMicroBatch(session, onThrottled, onProgress);
                         break;
 
                     case 'RUN_QUALITY_AUDIT':
@@ -237,7 +239,7 @@ const AgenticCoordinator = {
     /**
      * TOOL ACTION 1: Generate Micro-Batch
      */
-    async executeGenerateMicroBatch(session, onThrottled) {
+    async executeGenerateMicroBatch(session, onThrottled, onProgress = () => {}) {
         const appSess = AppSession.loadSavedSession();
         if (!appSess) throw new Error("No active AppSession found for micro-batch generation.");
 
@@ -247,7 +249,7 @@ const AgenticCoordinator = {
         const firstCompTitle = pendingSlots[0].competencyTitle;
         const compSlots = pendingSlots.filter(s => s.competencyIndex === pendingSlots[0].competencyIndex
             && s.plannedBloomLevel === pendingSlots[0].plannedBloomLevel);
-        const batchSlots = compSlots.slice(0, session.batchSize || 2);
+        const batchSlots = compSlots.slice(0, session.batchSize || 6);
 
         const acceptedSummary = appSess.blueprintSlots
             .filter(s => s.status === 'ACCEPTED' && s.acceptedQuestion)
@@ -267,6 +269,7 @@ const AgenticCoordinator = {
             onThrottled: onThrottled
         };
 
+        try {
         const aiResult = await callGenerateMCQMicroBatch(inputs);
 
         if (aiResult && aiResult.success && aiResult.text) {
@@ -295,6 +298,8 @@ const AgenticCoordinator = {
 
             const accepted = batchSlots.filter(slot => slot.status === 'ACCEPTED').length;
             appSess.retryCount = accepted ? 0 : (appSess.retryCount || 0) + 1;
+            if (accepted === batchSlots.length) session.batchSize = Math.min(6, (session.batchSize || 6) + 1);
+            else if (batchSlots.length > 1) session.batchSize = Math.max(1, Math.floor(batchSlots.length / 2));
             AppSession.activeSession = appSess;
             AppSession.saveSession();
             if (appSess.retryCount >= 3) throw new Error('AI failed the assigned cognitive level or item format three times. Draft preserved; generation paused.');
@@ -303,6 +308,18 @@ const AgenticCoordinator = {
             session.examWideFindingsAudited = false;
         } else {
             throw new Error(aiResult ? aiResult.text : "AI micro-batch generation returned empty response.");
+        }
+        } catch (error) {
+            // Retry a smaller batch only for malformed/truncated output, never for quota errors.
+            if (batchSlots.length > 1 && (error instanceof SyntaxError || /MAX_TOKENS|truncat/i.test(error.message))) {
+                session.batchSize = Math.max(1, Math.floor(batchSlots.length / 2));
+                const message = `Response was incomplete. Retrying with batches of ${session.batchSize}; accepted questions are preserved.`;
+                session.lastMessage = message;
+                this.saveSession();
+                onProgress('GENERATING', 'REDUCE_BATCH', message, session);
+                return;
+            }
+            throw error;
         }
     },
 
@@ -318,6 +335,12 @@ const AgenticCoordinator = {
             selectedModel: session.selectedModel,
             thinkingLevel: session.thinkingLevel,
             onThrottled: onThrottled,
+            reuseUnchangedReviews: true,
+            onReuse: (reused, total) => {
+                const message = `Reusing ${reused} unchanged question reviews; ${total - reused} questions need AI review.`;
+                session.lastMessage = message;
+                onProgress('AUDITING', 'REUSE_REVIEWS', message, session);
+            },
             onProgress: (first, last, total) => {
                 const message = `Reviewing questions ${first}–${last} of ${total}.`;
                 session.lastMessage = message;

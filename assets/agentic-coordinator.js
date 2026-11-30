@@ -245,7 +245,8 @@ const AgenticCoordinator = {
         if (pendingSlots.length === 0) return;
 
         const firstCompTitle = pendingSlots[0].competencyTitle;
-        const compSlots = pendingSlots.filter(s => s.competencyTitle === firstCompTitle);
+        const compSlots = pendingSlots.filter(s => s.competencyIndex === pendingSlots[0].competencyIndex
+            && s.plannedBloomLevel === pendingSlots[0].plannedBloomLevel);
         const batchSlots = compSlots.slice(0, session.batchSize || 2);
 
         const acceptedSummary = appSess.blueprintSlots
@@ -283,7 +284,7 @@ const AgenticCoordinator = {
                     const slotId = batchSlots[idx].slotId;
                     const slotObj = appSess.blueprintSlots.find(s => s.slotId === slotId);
                     if (slotObj) {
-                        const val = AppLogic.validateQuestion(qItem);
+                        const val = AppLogic.validateBlueprintQuestion(qItem, slotObj);
                         if (val.isValid) {
                             slotObj.acceptedQuestion = qItem;
                             slotObj.status = 'ACCEPTED';
@@ -292,7 +293,11 @@ const AgenticCoordinator = {
                 }
             });
 
+            const accepted = batchSlots.filter(slot => slot.status === 'ACCEPTED').length;
+            appSess.retryCount = accepted ? 0 : (appSess.retryCount || 0) + 1;
+            AppSession.activeSession = appSess;
             AppSession.saveSession();
+            if (appSess.retryCount >= 3) throw new Error('AI failed the assigned cognitive level or item format three times. Draft preserved; generation paused.');
             // Invalidate existing review report since new questions were generated
             session.reviewReport = null;
             session.examWideFindingsAudited = false;
@@ -396,7 +401,7 @@ const AgenticCoordinator = {
                 const end = cleanJson.lastIndexOf('}');
                 if (start !== -1 && end !== -1) cleanJson = cleanJson.substring(start, end + 1);
                 const repairedQ = JSON.parse(cleanJson);
-                const validation = AppLogic.validateQuestion(repairedQ);
+                const validation = AppLogic.validateBlueprintQuestion(repairedQ, slotObj);
                 if (!validation.isValid) {
                     publish('REPAIR_REJECTED', `${label}: invalid revision (${validation.error}). Previous question retained.`,
                         index + 1, index + 1, attempts, itemId);
@@ -445,9 +450,12 @@ const AgenticCoordinator = {
         appSess.blueprintSlots.forEach(slot => {
             if (slot.status === 'ACCEPTED' && slot.acceptedQuestion) {
                 const title = slot.competencyTitle;
-                if (!compMap.has(title)) {
-                    compMap.set(title, {
+                const key = slot.competencyIndex;
+                if (!compMap.has(key)) {
+                    compMap.set(key, {
                         competency: title,
+                        competencyId: slot.competencyId,
+                        identified_competency_level: slot.cognitiveCeiling,
                         notes: slot.notes,
                         hours: slot.hours,
                         questions: [],
@@ -457,8 +465,8 @@ const AgenticCoordinator = {
                         category: appSess.category || this.activeSession?.category || 'A'
                     });
                 }
-                compMap.get(title).questions.push(slot.acceptedQuestion);
-                compMap.get(title).blueprintSlotIds.push(slot.slotId);
+                compMap.get(key).questions.push(slot.acceptedQuestion);
+                compMap.get(key).blueprintSlotIds.push(slot.slotId);
             }
         });
 

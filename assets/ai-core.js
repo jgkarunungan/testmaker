@@ -355,7 +355,7 @@ async function callGenerateMCQMicroBatch(inputs) {
         : "[NO SPECIFIC TEACHER NOTES PROVIDED - Assess learning competency broadly within curriculum boundaries.]";
 
     const slotTargetsFormatted = targetSlots.map((slot, idx) =>
-        `Item ${idx + 1} (Slot ID ${slot.slotId}): Required Bloom's Cognitive Level: "${slot.plannedBloomLevel}"`
+        `Item ${idx + 1} (Slot ID ${slot.slotId}): Required Bloom's Cognitive Level: "${slot.plannedBloomLevel}". Competency ceiling: "${slot.cognitiveCeiling || 'Evaluating'}". Match this exact level through the required thinking operation; return items in this slot order.`
     ).join('\n');
 
     const previousSummaryText = (Array.isArray(acceptedQuestionsSummary) && acceptedQuestionsSummary.length > 0)

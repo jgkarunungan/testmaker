@@ -23,7 +23,7 @@ function harness() {
     run(`
         function question(text) {
             return { question: text, options: ['First', 'Second', 'Third', 'Fourth'],
-                answer_index: 0, cognitive_level: 'Understanding', rationale: 'Explanation' };
+                answer_index: 0, cognitive_level: 'Remembering', rationale: 'Explanation' };
         }
         AgenticCoordinator.createSession({ name: 'Science' }, [
             { title: 'First competency', hours: 5 },

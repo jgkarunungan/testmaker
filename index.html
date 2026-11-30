@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.4.3 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.4.4 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.4.3"></script>
-    <script src="assets/ai-scheduler.js?v=1.4.3"></script>
-    <script src="assets/ai-core.js?v=1.4.3"></script>
-    <script src="assets/ai-reviewer.js?v=1.4.3"></script>
-    <script src="assets/app-session.js?v=1.4.3"></script>
-    <script src="assets/agentic-coordinator.js?v=1.4.3"></script>
-    <script src="assets/app-state.js?v=1.4.3"></script>
-    <script src="assets/app-ui.js?v=1.4.3"></script>
+    <script src="assets/app-logic.js?v=1.4.4"></script>
+    <script src="assets/ai-scheduler.js?v=1.4.4"></script>
+    <script src="assets/ai-core.js?v=1.4.4"></script>
+    <script src="assets/ai-reviewer.js?v=1.4.4"></script>
+    <script src="assets/app-session.js?v=1.4.4"></script>
+    <script src="assets/agentic-coordinator.js?v=1.4.4"></script>
+    <script src="assets/app-state.js?v=1.4.4"></script>
+    <script src="assets/app-ui.js?v=1.4.4"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -81,6 +81,20 @@
                 margin-bottom: 1.5rem;
             }
         }
+        /* Plain exam preview and print output, independent of the authoring theme. */
+        #results-modal, #results-modal * {
+            color: #000 !important;
+            background-color: #fff !important;
+            background-image: none !important;
+            border-color: #000 !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+        }
+        #printable-area, #printable-area * {
+            color: #000 !important;
+            background: #fff !important;
+            border-color: #000 !important;
+        }
     </style>
 </head>
 <body class="h-screen flex overflow-hidden">
@@ -95,7 +109,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.3</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.4</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -260,7 +274,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.3</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.4</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1182,7 +1196,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.4.3';
+        const APP_VERSION = 'v1.4.4';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -2154,6 +2168,15 @@
                         </button>
                     </div>
 
+                    <div>
+                        <label class="text-[9px] uppercase tracking-wider text-slate-500 font-bold block mb-0.5">Highest permitted cognitive level</label>
+                        <select onchange="updateModalCompetency('${comp.id}', 'cognitiveCeiling', this.value)"
+                                class="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs">
+                            <option value="" ${!comp.cognitiveCeiling ? 'selected' : ''}>Automatic from competency verb (${AppLogic.getCompetencyCeiling(comp)})</option>
+                            ${AppLogic.bloomLevels.map(level => `<option value="${level}" ${comp.cognitiveCeiling === level ? 'selected' : ''}>${level}</option>`).join('')}
+                        </select>
+                        <p class="text-[10px] text-slate-500 mt-1">Verify the automatic estimate; unrecognized verbs default to Evaluating. Your selection overrides it.</p>
+                    </div>
                     <div>
                         <label class="text-[9px] uppercase tracking-wider text-slate-500 font-bold block mb-0.5">AI Guidance & Teacher Notes</label>
                         <textarea oninput="updateModalCompetency('${comp.id}', 'notes', this.value)"
@@ -3471,7 +3494,7 @@
                         ` : ''}
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                             ${(q.options || []).map((opt, i) => `
-                                <div class="p-3 rounded-xl border ${i === q.answer_index ? 'border-green-500/50 bg-green-500/5 text-green-400' : 'border-slate-800 bg-slate-950/50 text-slate-400'} text-sm" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="option" data-opt-idx="${i}">
+                                <div class="p-3 rounded-xl border ${i === q.answer_index ? 'font-bold underline border-black bg-white text-black' : 'border-black bg-white text-black'} text-sm" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="option" data-opt-idx="${i}">
                                     <span class="font-bold mr-2">${String.fromCharCode(65 + i)}.</span> ${opt}
                                 </div>
                             `).join('')}

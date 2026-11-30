@@ -3,6 +3,35 @@
  */
 
 const AppLogic = {
+    bloomLevels: ['Remembering', 'Understanding', 'Applying', 'Analyzing', 'Evaluating'],
+
+    getCompetencyCeiling(comp) {
+        const explicit = comp.cognitiveCeiling || comp.identified_competency_level;
+        if (this.bloomLevels.includes(explicit)) return explicit;
+        const title = (comp.title || '').trim().toLowerCase();
+        const rules = [
+            ['Evaluating', /^(evaluate|assess|critique|justify|judge|defend|suriin at tasahin|natataya|napangangatwiranan)\b/],
+            ['Analyzing', /^(analy[sz]e|differentiate|distinguish|compare|contrast|examine|nasusuri|naihahambing|napaghahambing)\b/],
+            ['Applying', /^(apply|solve|demonstrate|use|perform|implement|compute|calculate|nailalapat|nagagamit|naisasagawa)\b/],
+            ['Understanding', /^(explain|describe|interpret|summari[sz]e|classify|understand|realize|recognize|naipaliliwanag|naipapaliwanag|nailalarawan|nauunawaan)\b/],
+            ['Remembering', /^(identify|list|name|recall|state|define|enumerate|natutukoy|naitatala|nabibigyang.kahulugan)\b/]
+        ];
+        return rules.find(([, pattern]) => pattern.test(title))?.[0] || 'Evaluating';
+    },
+
+    validateBlueprintQuestion(question, slot) {
+        const validation = this.validateQuestion(question);
+        if (!validation.isValid) return validation;
+        if (question.cognitive_level !== slot.plannedBloomLevel) {
+            return { isValid: false, error: `Expected ${slot.plannedBloomLevel}, received ${question.cognitive_level}.` };
+        }
+        if (this.bloomLevels.indexOf(question.cognitive_level) >
+            this.bloomLevels.indexOf(slot.cognitiveCeiling || 'Evaluating')) {
+            return { isValid: false, error: 'Competency cognitive ceiling exceeded.' };
+        }
+        return { isValid: true };
+    },
+
     // Keep cards, coverage previews, and both generation paths on the same scope.
     getAssessmentCompetencies(subject, termKey, target, coverageOverride) {
         const termComps = (subject?.competencies || []).filter(c => (c.term || 'T1') === termKey);
@@ -12,7 +41,7 @@ const AppLogic = {
             ? comp.bank === bank
             : !!comp[bank === 'S1' ? 'targetS1' : 'targetS2'];
 
-        return termComps.filter(comp => {
+        const selected = termComps.filter(comp => {
             if (target === 'S1' || target === 'S2') return inSummative(comp, target);
             if (target !== 'TERM') return false;
             const unassigned = comp.bank === 'UNASSIGNED'
@@ -22,6 +51,9 @@ const AppLogic = {
                 || (sources.includeAdditional && ['ADDITIONAL', 'TERM'].includes(comp.bank))
                 || (sources.includeUnassigned && unassigned);
         });
+        const bankOrder = comp => inSummative(comp, 'S1') ? 0 : inSummative(comp, 'S2') ? 1
+            : ['ADDITIONAL', 'TERM'].includes(comp.bank) ? 2 : 3;
+        return target === 'TERM' ? selected.sort((a, b) => bankOrder(a) - bankOrder(b)) : selected;
     },
 
     /**

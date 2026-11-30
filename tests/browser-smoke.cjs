@@ -88,7 +88,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.3');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.4.4');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -145,12 +145,13 @@ async function main() {
         await evaluate(`
             state.apiKey = 'smoke-test-key';
             state.subjects[0].competencies[0].hours = 5;
+            state.subjects[0].competencies.forEach(comp => { comp.cognitiveCeiling = 'Evaluating'; });
             state.subjects[0].competencies[1].hours = 1;
             state.subjects[0].assessmentItemCounts.T2.TERM = 6;
             const originalCreateSession = AgenticCoordinator.createSession;
             window.makeSmokeQuestion = text => ({
                 question: text, options: ['First', 'Second', 'Third', 'Fourth'],
-                answer_index: 0, cognitive_level: 'Understanding', rationale: 'Explanation'
+                answer_index: 0, cognitive_level: 'Remembering', rationale: 'Explanation'
             });
             AgenticCoordinator.createSession = function(...args) {
                 const session = originalCreateSession.apply(this, args);
@@ -196,7 +197,12 @@ async function main() {
         assert.equal(await evaluate('AppSession.activeSession.blueprintSlots[2].acceptedQuestion.question'), 'Original 2');
         assert.deepEqual(await evaluate('smokeAlerts'), []);
         assert.deepEqual(pageErrors, []);
-        console.log('PASS: repair progress appears during the pending AI request, reports the saved revision and re-review, and updates the intended question.');
+        assert.deepEqual(await evaluate(`(() => {
+            const element = document.querySelector('#results-content [data-field="question"]');
+            const styles = getComputedStyle(element);
+            return [styles.color, styles.backgroundColor];
+        })()`), ['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
+        console.log('PASS: repair progress, saved question targeting, and black-and-white exam output.');
     } finally {
         if (socket) socket.close();
         browser.kill();

@@ -15,74 +15,81 @@ const AppSession = {
         }
 
         const tosResult = AppLogic.calculateTOSDistribution(targetCompetencies, totalExamItems);
-        if (!tosResult.isValid) {
-            throw new Error(tosResult.error);
-        }
-
+        if (!tosResult.isValid) throw new Error(tosResult.error);
         const counts = tosResult.counts;
+        const levels = AppLogic.bloomLevels;
+        const ceilings = targetCompetencies.map(comp => levels.indexOf(AppLogic.getCompetencyCeiling(comp)));
+        const distribution = AppLogic.calculateCognitiveDistribution(totalExamItems, category);
+        const allocations = counts.map(() => []);
+        const remaining = [...counts];
+        const explicit = targetCompetencies.map((comp, index) =>
+            comp.bloomAllocations || explicitBloomAllocations?.[index]);
 
-        // Build empty slots per competency matching Largest Remainder item counts
-        const blueprintSlots = [];
-        let globalIndex = 0;
-
-        targetCompetencies.forEach((comp, compIdx) => {
-            const allocatedCount = counts[compIdx];
-            const compBloomMap = comp.bloomAllocations || (explicitBloomAllocations ? explicitBloomAllocations[compIdx] : null);
-
-            let slotBloomLevels = [];
-            if (compBloomMap) {
-                Object.keys(compBloomMap).forEach(lvl => {
-                    const cnt = compBloomMap[lvl] || 0;
-                    for (let b = 0; b < cnt; b++) slotBloomLevels.push(lvl);
-                });
+        if (explicit.some(Boolean)) {
+            explicit.forEach((map, index) => {
+                if (!map) throw new Error('Provide Bloom allocations for every competency or use automatic allocation.');
+                for (const [level, count] of Object.entries(map)) {
+                    if (!levels.includes(level) || !Number.isInteger(count) || count < 0 ||
+                        (count > 0 && levels.indexOf(level) > ceilings[index])) {
+                        throw new Error('Invalid Bloom allocation or competency ceiling exceeded.');
+                    }
+                    allocations[index].push(...Array(count).fill(level));
+                }
+                if (allocations[index].length !== counts[index]) throw new Error('Bloom allocations must match the competency item count.');
+            });
+            const all = allocations.flat();
+            if (all.filter(level => levels.indexOf(level) < 3).length !== distribution.lots ||
+                all.filter(level => level === 'Analyzing').length !== distribution.analyzing ||
+                all.filter(level => level === 'Evaluating').length !== distribution.evaluating) {
+                throw new Error('Explicit Bloom allocations do not match the selected A/B distribution.');
             }
-
-            for (let slotIdx = 0; slotIdx < allocatedCount; slotIdx++) {
-                const assignedBloom = slotBloomLevels[slotIdx] || 'Remembering';
-                blueprintSlots.push({
-                    slotId: `slot_c${compIdx}_s${slotIdx}`,
-                    globalSlotIndex: globalIndex++,
-                    competencyIndex: compIdx,
-                    competencyTitle: comp.title,
-                    notes: comp.notes || '',
-                    hours: comp.hours || 1,
-                    slotIndexInCompetency: slotIdx,
-                    plannedBloomLevel: assignedBloom,
-                    status: 'PENDING',
-                    repairAttempts: 0,
-                    repairHistory: [],
-                    acceptedQuestion: null
-                });
+        } else {
+            // Reserve the most constrained levels first, distributing them across eligible
+            // competencies in proportion to their remaining item capacity.
+            for (const [level, required] of [['Evaluating', distribution.evaluating], ['Analyzing', distribution.analyzing]]) {
+                const eligible = remaining.map((capacity, index) => ({ capacity, index }))
+                    .filter(item => ceilings[item.index] >= levels.indexOf(level) && item.capacity > 0);
+                const capacity = eligible.reduce((sum, item) => sum + item.capacity, 0);
+                if (capacity < required) {
+                    throw new Error(`Cannot meet Category ${category}: ${required} ${level} items required, but competency ceilings allow ${capacity}. Adjust teaching hours, item count, coverage, or verified ceilings.`);
+                }
+                const shares = eligible.map(item => ({ ...item, raw: capacity ? required * item.capacity / capacity : 0 }));
+                shares.forEach(item => { item.count = Math.floor(item.raw); });
+                let extra = required - shares.reduce((sum, item) => sum + item.count, 0);
+                shares.sort((a, b) => (b.raw - b.count) - (a.raw - a.count) || a.index - b.index);
+                for (const item of shares) if (extra > 0 && item.count < item.capacity) { item.count++; extra--; }
+                for (const item of shares) {
+                    allocations[item.index].push(...Array(item.count).fill(level));
+                    remaining[item.index] -= item.count;
+                }
             }
-        });
-
-        // If no explicit Bloom allocations were provided, apply standard category cognitive distribution
-        const hasExplicitAllocations = targetCompetencies.some((c, idx) => c.bloomAllocations || (explicitBloomAllocations && explicitBloomAllocations[idx]));
-        if (!hasExplicitAllocations) {
-            const globalCogDist = AppLogic.calculateCognitiveDistribution(totalExamItems, category);
-            let globalEvaluating = globalCogDist.evaluating;
-            let globalAnalyzing = globalCogDist.analyzing;
-
-            let evalAssigned = 0;
-            for (let i = 0; i < blueprintSlots.length && evalAssigned < globalEvaluating; i++) {
-                blueprintSlots[i].plannedBloomLevel = 'Evaluating';
-                evalAssigned++;
-            }
-
-            let analyzingAssigned = 0;
-            for (let i = evalAssigned; i < blueprintSlots.length && analyzingAssigned < globalAnalyzing; i++) {
-                blueprintSlots[i].plannedBloomLevel = 'Analyzing';
-                analyzingAssigned++;
-            }
-
-            const lotsStart = evalAssigned + analyzingAssigned;
-            for (let i = lotsStart; i < blueprintSlots.length; i++) {
-                const lotsIdx = (i - lotsStart) % 3;
-                if (lotsIdx === 0) blueprintSlots[i].plannedBloomLevel = 'Remembering';
-                else if (lotsIdx === 1) blueprintSlots[i].plannedBloomLevel = 'Understanding';
-                else blueprintSlots[i].plannedBloomLevel = 'Applying';
-            }
+            remaining.forEach((count, index) => {
+                const permittedLots = levels.slice(0, Math.min(2, ceilings[index]) + 1);
+                for (let i = 0; i < count; i++) allocations[index].push(permittedLots[i % permittedLots.length]);
+            });
         }
+
+        const blueprintSlots = [];
+        targetCompetencies.forEach((comp, compIdx) => {
+            allocations[compIdx].sort((a, b) => levels.indexOf(a) - levels.indexOf(b));
+            allocations[compIdx].forEach((level, slotIdx) => blueprintSlots.push({
+                slotId: `slot_c${compIdx}_s${slotIdx}`,
+                globalSlotIndex: blueprintSlots.length,
+                competencyIndex: compIdx,
+                competencyId: comp.id || null,
+                competencyTitle: comp.title,
+                bank: comp.bank || null,
+                notes: comp.notes || '',
+                hours: comp.hours || 1,
+                cognitiveCeiling: levels[ceilings[compIdx]],
+                slotIndexInCompetency: slotIdx,
+                plannedBloomLevel: level,
+                status: 'PENDING',
+                repairAttempts: 0,
+                repairHistory: [],
+                acceptedQuestion: null
+            }));
+        });
 
         return {
             totalItems: totalExamItems,

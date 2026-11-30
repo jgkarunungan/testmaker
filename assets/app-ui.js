@@ -32,14 +32,13 @@ const AppUI = {
                 const card = document.createElement('div');
                 card.className = 'bg-slate-900/40 border border-slate-800 p-6 rounded-2xl mb-4 relative group';
                 card.innerHTML = `
-                    ${q.stimulus ? `<div class="mb-3 p-3 rounded-xl border border-indigo-500/30 text-xs"><strong class="block text-[10px] uppercase mb-1">Stimulus</strong>${q.stimulus}</div>` : ''}
                     <div class="flex justify-between items-start mb-4">
-                        <p class="text-white font-medium flex-1"><span class="text-slate-500 mr-2">Q${globalCounter++}.</span> ${AppLogic.getItemStem(q)}</p>
+                        <p class="text-white font-medium flex-1"><span class="text-slate-500 mr-2">Q${globalCounter++}.</span> ${q.stimulus ? `${q.stimulus} ` : ''}${AppLogic.getItemStem(q)}</p>
                         <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[9px] font-bold uppercase border border-indigo-500/20">${q.cognitive_level || ''}</span>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                    <div class="grid grid-cols-1 gap-1 mb-4">
                         ${(q.options || []).map((opt, i) => `
-                            <div class="p-3 rounded-xl border ${i === q.answer_index ? 'border-green-500/50 bg-green-500/5 text-green-400' : 'border-slate-800 bg-slate-950/50 text-slate-400'} text-sm">
+                            <div class="px-1 py-0.5 text-white text-sm">
                                 <span class="font-bold mr-2">${String.fromCharCode(65 + i)}.</span> ${opt}
                             </div>
                         `).join('')}

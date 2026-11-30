@@ -3137,13 +3137,15 @@
                     const field = selectedRefinement.field;
                     const optIdx = selectedRefinement.optIdx;
 
-                    if (field === 'stem' || field === 'question') {
-                        const stemField = typeof targetQuestion.stem === 'string' ? 'stem' : 'question';
-                        const currentStem = targetQuestion[stemField] || '';
-                        targetQuestion[stemField] = currentStem.includes(selectedRefinement.text)
-                            ? currentStem.replace(selectedRefinement.text, refinedText)
+                    if (field === 'stimulus' || field === 'stem' || field === 'question') {
+                        const targetField = field === 'stimulus'
+                            ? 'stimulus'
+                            : (typeof targetQuestion.stem === 'string' ? 'stem' : 'question');
+                        const currentText = targetQuestion[targetField] || '';
+                        targetQuestion[targetField] = currentText.includes(selectedRefinement.text)
+                            ? currentText.replace(selectedRefinement.text, refinedText)
                             : refinedText;
-                    } else if (field === 'option' && optIdx !== null && Array.isArray(targetQuestion.options))
+                    } else if (field === 'option' && optIdx !== null && Array.isArray(targetQuestion.options)) {
                         const prevOptionValue = targetQuestion.options[optIdx];
                         const updatedOption = prevOptionValue.includes(selectedRefinement.text)
                             ? prevOptionValue.replace(selectedRefinement.text, refinedText)
@@ -3470,16 +3472,11 @@
                     const card = document.createElement('div');
                     card.className = 'bg-slate-900/40 border border-slate-800 p-6 rounded-2xl mb-4 relative group';
                     card.innerHTML = `
-                        ${q.stimulus ? `
-                            <div class="mb-3 p-3 bg-indigo-950/40 border border-indigo-500/30 rounded-xl text-xs text-indigo-200">
-                                <strong class="text-[10px] text-indigo-400 uppercase font-bold block mb-1">STIMULUS</strong>
-                                ${q.stimulus}
-                            </div>
-                        ` : ''}
                         <div class="flex justify-between items-start mb-4">
-                            <p class="text-white font-medium flex-1" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="stem">
+                            <p class="text-white font-medium flex-1">
                                 <span class="text-slate-500 mr-2">Q${globalCounter++}.</span>
-                                ${q.stem || q.question}
+                                ${q.stimulus ? `<span data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="stimulus">${q.stimulus}</span> ` : ''}
+                                <span data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="stem">${q.stem || q.question}</span>
                             </p>
                             ${q.cognitive_level ? `
                                 <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[9px] font-bold uppercase border border-indigo-500/20">
@@ -3499,9 +3496,9 @@
                                 <span>Academic Review Notice: ${q._qualityWarnings.join(' | ')}</span>
                             </div>
                         ` : ''}
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                        <div class="grid grid-cols-1 gap-1 mb-4">
                             ${(q.options || []).map((opt, i) => `
-                                <div class="p-3 rounded-xl border ${i === q.answer_index ? 'font-bold underline border-black bg-white text-black' : 'border-black bg-white text-black'} text-sm" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="option" data-opt-idx="${i}">
+                                <div class="px-1 py-0.5 text-black bg-white text-sm" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="option" data-opt-idx="${i}">
                                     <span class="font-bold mr-2">${String.fromCharCode(65 + i)}.</span> ${opt}
                                 </div>
                             `).join('')}
@@ -4873,23 +4870,15 @@
                         const stim = (typeof AppLogic !== 'undefined' && typeof AppLogic.getItemStimulus === 'function') ? AppLogic.getItemStimulus(q) : (q.stimulus || '');
                         const stem = (typeof AppLogic !== 'undefined' && typeof AppLogic.getItemStem === 'function') ? AppLogic.getItemStem(q) : (q.stem || q.question || '');
                         const opts = q.options || [];
-                        const maxOptLen = Math.max(...opts.map(o => (typeof o === 'string' ? o.length : 0)));
-                        const gridColsStyle = maxOptLen > 50 ? 'grid-template-columns: 1fr;' : 'grid-template-columns: 1fr 1fr;';
 
                         paper += `
-                            <div class="print-card" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;">
-                                ${stim ? `
-                                    <div style="font-size: 11px; background-color: #f1f5f9; padding: 6px 10px; border-left: 3px solid #475569; border-radius: 4px; margin-bottom: 6px; color: #1e293b;">
-                                        <strong style="font-size: 9px; text-transform: uppercase; color: #475569; display: block; margin-bottom: 2px;">STIMULUS / CONTEXT</strong>
-                                        ${escapeHtml(stim)}
-                                    </div>
-                                ` : ''}
+                            <div class="print-card" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px; color: #000;">
                                 <p style="font-size: 13px; font-weight: bold; margin: 0 0 8px 0; color: #000;">
-                                    ${globalCounter++}. ${escapeHtml(stem)}
+                                    Q${globalCounter++}. ${stim ? `${escapeHtml(stim)} ` : ''}${escapeHtml(stem)}
                                 </p>
-                                <div style="display: grid; ${gridColsStyle} gap: 6px; margin-left: 12px;">
+                                <div style="display: grid; grid-template-columns: 1fr; gap: 3px; margin-left: 12px;">
                                     ${opts.map((opt, i) => `
-                                        <div style="font-size: 12px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; color: #000;">
+                                        <div style="font-size: 12px; padding: 2px 0; color: #000;">
                                             <strong>${String.fromCharCode(65 + i)}.</strong> ${escapeHtml(opt)}
                                         </div>
                                     `).join('')}

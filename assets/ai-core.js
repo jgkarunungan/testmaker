@@ -610,6 +610,8 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
     let lastDiagnostics = null;
 
     for (const model of models) {
+        let overloadRetryCount = 0;
+        requestLoop: while (true) {
         const startTime = Date.now();
         try {
             const requestBody = {
@@ -649,7 +651,7 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                 } else if (response.status === 429) {
                     lastError = `HTTP 429 Quota Exhausted: ${apiMsg}. Rate limit reached.`;
                 } else if (response.status === 503) {
-                    lastError = `HTTP 503 Service Overloaded: ${apiMsg}. Server is busy.`;
+                    lastError = `HTTP 503 Service Overloaded: ${apiMsg}. Retrying automatically.`;
                 } else if (response.status === 504) {
                     lastError = `HTTP 504 Gateway Timeout: ${apiMsg}.`;
                 } else {
@@ -660,9 +662,20 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                     thinkingLevel: sanitizedLevel,
                     durationMs,
                     httpStatus: response.status,
-                    error: apiMsg
+                    error: apiMsg,
+                    retryAttempt: overloadRetryCount
                 };
-                continue;
+
+                if (response.status === 503) {
+                    const retryDelayMs = Math.min(60000, 5000 * Math.pow(2, Math.min(overloadRetryCount, 4)));
+                    overloadRetryCount += 1;
+                    await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+                    if (typeof AIScheduler !== 'undefined' && typeof AIScheduler.scheduleRequest === 'function') {
+                        await AIScheduler.scheduleRequest(prompt, { model: model.name });
+                    }
+                    continue requestLoop;
+                }
+                break requestLoop;
             }
 
             // Inspect candidates in successful HTTP response
@@ -685,7 +698,7 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                     finishReason,
                     candidatesCount: data.candidates ? data.candidates.length : 0
                 };
-                continue;
+                break requestLoop;
             }
 
             const parts = candidate.content.parts || [];
@@ -707,7 +720,7 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                     thinkingPartsCount: thinkingParts.length,
                     nonThinkingPartsCount: 0
                 };
-                continue;
+                break requestLoop;
             }
 
             let text = responseParts
@@ -727,7 +740,7 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                     nonThinkingPartsCount: responseParts.length,
                     finalTextLength: 0
                 };
-                continue;
+                break requestLoop;
             }
 
             // Clean markdown wrappers if present
@@ -754,6 +767,8 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
                 requestedModel: model.name,
                 error: error.message
             };
+            break requestLoop;
+        }
         }
     }
     const errObj = new Error(lastError);

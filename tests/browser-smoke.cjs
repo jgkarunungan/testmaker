@@ -88,7 +88,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.2');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.4.3');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -139,6 +139,64 @@ async function main() {
         assert.deepEqual(await evaluate('smokeAlerts'), []);
         assert.deepEqual(pageErrors, []);
         console.log('PASS: full page loads scripts, restores competencies, previews coverage, and passes the selected scope and 32 items to generation.');
+
+        // Reload restores the real coordinator. Only the remote AI response is mocked.
+        await reload();
+        await evaluate(`
+            state.apiKey = 'smoke-test-key';
+            state.subjects[0].competencies[0].hours = 5;
+            state.subjects[0].competencies[1].hours = 1;
+            state.subjects[0].assessmentItemCounts.T2.TERM = 6;
+            const originalCreateSession = AgenticCoordinator.createSession;
+            window.makeSmokeQuestion = text => ({
+                question: text, options: ['First', 'Second', 'Third', 'Fourth'],
+                answer_index: 0, cognitive_level: 'Understanding', rationale: 'Explanation'
+            });
+            AgenticCoordinator.createSession = function(...args) {
+                const session = originalCreateSession.apply(this, args);
+                AppSession.activeSession.blueprintSlots.forEach((slot, index) => {
+                    slot.acceptedQuestion = makeSmokeQuestion('Original ' + index);
+                    slot.status = 'ACCEPTED';
+                });
+                AppSession.saveSession();
+                AppReviewSession.createSession(this.buildResultsSnapshotFromBlueprint(), { selectedModel: state.selectedModel });
+                session.reviewReport = { itemReports: [{
+                    itemId: 'c1-q0', competency: 'Analyze motion', finalStatus: 'IMPROVE',
+                    issues: [{ criterion: 'Clarity', severity: 'MAJOR', explanation: 'Clarify the question' }]
+                }] };
+                return session;
+            };
+            callRefineSingleMCQ = () => new Promise(resolve => { window.releaseSmokeRepair = resolve; });
+            AIReviewer.reviewAssessment = async (snapshot, options) => {
+                options.onProgress(1, 6, 6);
+                return { itemReports: [] };
+            };
+            AIReviewer.performExaminationWideChecks = () => [];
+            AIReviewer.renderReviewReportUI = () => {};
+            window.smokeAlerts = [];
+            window.alert = message => smokeAlerts.push(message);
+            generateAssessmentFromBox('smoke', 'T2', 'TERM');
+            window.smokeRepairRun = handleAgenticAssessmentGeneration();
+            true;
+        `);
+        assert.match(await evaluate("document.getElementById('agentic-log-feed').innerText"),
+            /Repair 1[/]1 — question 6, attempt 1[/]3/);
+        assert.match(await evaluate("document.getElementById('agentic-status-message').innerText"),
+            /requesting AI revision/);
+        assert.equal(await evaluate("document.getElementById('agentic-progress-bar').style.width"), '0%');
+        await evaluate(`
+            releaseSmokeRepair({ success: true, text: JSON.stringify(makeSmokeQuestion('Repaired sixth question')) });
+            smokeRepairRun;
+        `);
+        const repairLog = await evaluate("document.getElementById('agentic-log-feed').innerText");
+        assert.match(repairLog, /REPAIR_SAVED/);
+        assert.match(repairLog, /quality re-review pending/);
+        assert.match(repairLog, /Reviewing questions 1–6 of 6/);
+        assert.equal(await evaluate('AppSession.activeSession.blueprintSlots[5].acceptedQuestion.question'), 'Repaired sixth question');
+        assert.equal(await evaluate('AppSession.activeSession.blueprintSlots[2].acceptedQuestion.question'), 'Original 2');
+        assert.deepEqual(await evaluate('smokeAlerts'), []);
+        assert.deepEqual(pageErrors, []);
+        console.log('PASS: repair progress appears during the pending AI request, reports the saved revision and re-review, and updates the intended question.');
     } finally {
         if (socket) socket.close();
         browser.kill();

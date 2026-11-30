@@ -761,7 +761,7 @@ async function executeAiRequest(apiKey, prompt, models, thinkingLevel = 'low') {
  * Enforces single-repair limit per item.
  */
 async function callRefineSingleMCQ(inputs) {
-    const { apiKey, subject, competency, notes, questionItem, reviewFinding, selectedModel, thinkingLevel } = inputs;
+    const { apiKey, subject, competency, notes, questionItem, reviewFinding, selectedModel, thinkingLevel, onThrottled } = inputs;
 
     const formattedNotes = (notes && typeof notes === 'string' && notes.trim().length > 0) ? notes.trim() : "[NO SPECIFIC TEACHER NOTES PROVIDED]";
 
@@ -803,8 +803,16 @@ Return ONLY a valid JSON object matching this schema (NO MARKDOWN, NO COMMENTS):
 }
 `;
 
+    let requestRecord = null;
+    if (typeof AIScheduler !== 'undefined') {
+        requestRecord = await AIScheduler.scheduleRequest(prompt, { model: selectedModel, onThrottled });
+    }
     const modelsToTry = getModelsToTry(selectedModel, false);
-    return await executeAiRequest(apiKey, prompt, modelsToTry, thinkingLevel || 'low');
+    const result = await executeAiRequest(apiKey, prompt, modelsToTry, thinkingLevel || 'low');
+    if (requestRecord && result?.diagnostics?.usageMetadata) {
+        AIScheduler.reconcileUsage(requestRecord, result.diagnostics.usageMetadata);
+    }
+    return result;
 }
 
 /**

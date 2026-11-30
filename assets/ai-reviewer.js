@@ -47,6 +47,7 @@ const AppReviewSession = {
                 originalItemMap[itemId] = {
                     resIdx,
                     qIdx,
+                    slotId: res.blueprintSlotIds?.[qIdx] || null,
                     competency: res.competency || 'General Competency',
                     notes: res.notes || '',
                     hours: res.hours || 1,

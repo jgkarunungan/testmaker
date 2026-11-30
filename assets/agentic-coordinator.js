@@ -118,11 +118,11 @@ const AgenticCoordinator = {
                         break;
 
                     case 'RUN_QUALITY_AUDIT':
-                        await this.executeQualityAudit(session, onThrottled);
+                        await this.executeQualityAudit(session, onThrottled, onProgress);
                         break;
 
                     case 'REPAIR_DEFECTIVE_ITEMS':
-                        await this.executeTargetedRepairs(session, onThrottled);
+                        await this.executeTargetedRepairs(session, onThrottled, onProgress);
                         break;
 
                     case 'AUDIT_EXAM_COHERENCE':
@@ -180,7 +180,7 @@ const AgenticCoordinator = {
         }
 
         // Condition 2: Items generated, but quality audit not yet run or report stale
-        if (!session.reviewReport) {
+        if (!session.reviewReport || session.needsReaudit) {
             session.stepState = 'AUDITING';
             return {
                 action: 'RUN_QUALITY_AUDIT',
@@ -201,7 +201,7 @@ const AgenticCoordinator = {
             session.stepState = 'REPAIRING';
             return {
                 action: 'REPAIR_DEFECTIVE_ITEMS',
-                reason: `Found ${defectiveItems.length} defective items requiring targeted AI repair.`
+                reason: `Found ${defectiveItems.length} flagged items requiring targeted AI repair.`
             };
         }
 
@@ -304,7 +304,7 @@ const AgenticCoordinator = {
     /**
      * TOOL ACTION 2: Run Blind Quality Audit
      */
-    async executeQualityAudit(session, onThrottled) {
+    async executeQualityAudit(session, onThrottled, onProgress = () => {}) {
         const resultsSnapshot = this.buildResultsSnapshotFromBlueprint();
         if (!resultsSnapshot || resultsSnapshot.length === 0) throw new Error("No examination items available to audit.");
 
@@ -312,76 +312,114 @@ const AgenticCoordinator = {
             apiKey: session.apiKey,
             selectedModel: session.selectedModel,
             thinkingLevel: session.thinkingLevel,
-            onThrottled: onThrottled
+            onThrottled: onThrottled,
+            onProgress: (first, last, total) => {
+                const message = `Reviewing questions ${first}–${last} of ${total}.`;
+                session.lastMessage = message;
+                onProgress('AUDITING', 'REVIEW_BATCH', message, session,
+                    { phase: 'audit', completed: first - 1, total });
+            }
         });
 
         session.reviewReport = report;
+        session.needsReaudit = false;
         session.examWideFindingsAudited = false;
     },
 
     /**
      * TOOL ACTION 3: Execute Targeted Repairs
      */
-    async executeTargetedRepairs(session, onThrottled) {
+    async executeTargetedRepairs(session, onThrottled, onProgress = () => {}) {
         if (!session.reviewReport || !Array.isArray(session.reviewReport.itemReports)) return;
 
-        const reports = session.reviewReport.itemReports;
         const appSess = AppSession.loadSavedSession();
         if (!appSess) throw new Error("AppSession not found for repair execution.");
+        const defectiveReports = session.reviewReport.itemReports.filter(item =>
+            item.finalStatus !== 'KEEP' && (session.itemRepairCounts[item.itemId] || 0) < 3);
+        const total = defectiveReports.length;
 
-        const defectiveReports = reports.filter(item => {
-            if (item.finalStatus === 'KEEP') return false;
-            const attempts = session.itemRepairCounts[item.itemId] || 0;
-            return attempts < 3;
-        });
+        // Repairs invalidate the audit, including when a request fails partway through a round.
+        session.needsReaudit = true;
+        session.examWideFindingsAudited = false;
 
-        for (const itemReport of defectiveReports) {
+        const publish = (action, message, completed, index, attempt, itemId) => {
+            session.currentAction = action;
+            session.lastMessage = message;
+            session.repairProgress = { phase: 'repair', completed, total, index, attempt, itemId };
+            this.recordAction(action, message);
+            this.saveSession();
+            onProgress('REPAIRING', action, message, session, session.repairProgress);
+        };
+
+        for (const [index, itemReport] of defectiveReports.entries()) {
             const itemId = itemReport.itemId;
             const origMeta = AppReviewSession.activeSession?.originalItemMap[itemId];
-            if (!origMeta) continue;
+            // New reviews retain the exact slot ID. Older saved reviews resolve within
+            // their competency group; micro-batch size is unrelated to competency size.
+            const slotObj = origMeta?.slotId
+                ? appSess.blueprintSlots.find(slot => slot.slotId === origMeta.slotId)
+                : origMeta && appSess.blueprintSlots.filter(slot =>
+                    slot.status === 'ACCEPTED' && slot.competencyTitle === origMeta.competency)[origMeta.qIdx];
+            if (!origMeta || !slotObj) {
+                const message = `Repair ${index + 1}/${total} could not locate question ${itemId}. Draft preserved; repair stopped.`;
+                publish('REPAIR_FAILED', message, index, index + 1, 0, itemId);
+                throw new Error(message);
+            }
 
             const attempts = (session.itemRepairCounts[itemId] || 0) + 1;
             session.itemRepairCounts[itemId] = attempts;
+            const questionNumber = appSess.blueprintSlots.indexOf(slotObj) + 1;
+            const label = `Repair ${index + 1}/${total} — question ${questionNumber}, attempt ${attempts}/3`;
+            publish('REPAIR_ITEM', `${label}: requesting AI revision (${origMeta.competency}).`,
+                index, index + 1, attempts, itemId);
 
-            const issueText = itemReport.issues.map(i => `${i.criterion} [${i.severity}]: ${i.explanation} -> ${i.suggested_correction || ''}`).join('\n');
+            try {
+                const issueText = (itemReport.issues || []).map(issue =>
+                    `${issue.criterion} [${issue.severity}]: ${issue.explanation} -> ${issue.suggested_correction || ''}`).join('\n');
+                const repairResult = await callRefineSingleMCQ({
+                    apiKey: session.apiKey,
+                    subject: session.subjectName,
+                    competency: itemReport.competency,
+                    notes: origMeta.notes || '',
+                    questionItem: slotObj.acceptedQuestion,
+                    reviewFinding: issueText,
+                    selectedModel: session.selectedModel,
+                    thinkingLevel: session.thinkingLevel,
+                    onThrottled
+                });
+                if (!repairResult?.success || !repairResult.text) {
+                    throw new Error(repairResult?.text || 'AI returned an empty repair response.');
+                }
 
-            const repairInputs = {
-                apiKey: session.apiKey,
-                subject: session.subjectName,
-                competency: itemReport.competency,
-                notes: origMeta.notes || '',
-                questionItem: origMeta.question,
-                reviewFinding: issueText,
-                selectedModel: session.selectedModel,
-                thinkingLevel: session.thinkingLevel
-            };
-
-            const repairResult = await callRefineSingleMCQ(repairInputs);
-
-            if (repairResult && repairResult.success && repairResult.text) {
                 let cleanJson = repairResult.text.trim();
                 const start = cleanJson.indexOf('{');
                 const end = cleanJson.lastIndexOf('}');
-                if (start !== -1 && end !== -1) {
-                    cleanJson = cleanJson.substring(start, end + 1);
-                }
+                if (start !== -1 && end !== -1) cleanJson = cleanJson.substring(start, end + 1);
                 const repairedQ = JSON.parse(cleanJson);
-                const val = AppLogic.validateQuestion(repairedQ);
-
-                if (val.isValid) {
-                    // Update question in blueprint slot
-                    const slotObj = appSess.blueprintSlots[origMeta.resIdx * appSess.batchSize + origMeta.qIdx] || appSess.blueprintSlots[origMeta.qIdx];
-                    if (slotObj) {
-                        slotObj.acceptedQuestion = repairedQ;
-                        AppSession.saveSession();
-                    }
+                const validation = AppLogic.validateQuestion(repairedQ);
+                if (!validation.isValid) {
+                    publish('REPAIR_REJECTED', `${label}: invalid revision (${validation.error}). Previous question retained.`,
+                        index + 1, index + 1, attempts, itemId);
+                    continue;
                 }
+
+                slotObj.acceptedQuestion = repairedQ;
+                // Progress rendering may reload the session from storage while AI is pending.
+                // Persist the blueprint copy that actually received this revision.
+                AppSession.activeSession = appSess;
+                AppSession.saveSession();
+                publish('REPAIR_SAVED', `${label}: revision saved; quality re-review pending.`,
+                    index + 1, index + 1, attempts, itemId);
+            } catch (error) {
+                publish('REPAIR_FAILED', `${label}: ${error.message}. Draft preserved; repair paused.`,
+                    index, index + 1, attempts, itemId);
+                throw error;
             }
         }
 
-        // Invalidate review report so re-audit runs on repaired items
         session.reviewReport = null;
-        session.examWideFindingsAudited = false;
+        publish('REPAIR_ROUND_COMPLETE', `Repair round finished (${total}/${total} processed). Starting quality re-review.`,
+            total, total, 0, null);
     },
 
     /**
@@ -413,11 +451,14 @@ const AgenticCoordinator = {
                         notes: slot.notes,
                         hours: slot.hours,
                         questions: [],
-                        subjectName: appSess.subjectName || session?.subjectName || 'Subject',
-                        category: appSess.category || session?.category || 'A'
+                        blueprintSlotIds: [],
+                        examTitle: appSess.examTitle || 'Assessment',
+                        subjectName: appSess.subjectName || this.activeSession?.subjectName || 'Subject',
+                        category: appSess.category || this.activeSession?.category || 'A'
                     });
                 }
                 compMap.get(title).questions.push(slot.acceptedQuestion);
+                compMap.get(title).blueprintSlotIds.push(slot.slotId);
             }
         });
 

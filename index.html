@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.4.1 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.4.2 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.4.1"></script>
-    <script src="assets/ai-scheduler.js?v=1.4.1"></script>
-    <script src="assets/ai-core.js?v=1.4.1"></script>
-    <script src="assets/ai-reviewer.js?v=1.4.1"></script>
-    <script src="assets/app-session.js?v=1.4.1"></script>
-    <script src="assets/agentic-coordinator.js?v=1.4.1"></script>
-    <script src="assets/app-state.js?v=1.4.1"></script>
-    <script src="assets/app-ui.js?v=1.4.1"></script>
+    <script src="assets/app-logic.js?v=1.4.2"></script>
+    <script src="assets/ai-scheduler.js?v=1.4.2"></script>
+    <script src="assets/ai-core.js?v=1.4.2"></script>
+    <script src="assets/ai-reviewer.js?v=1.4.2"></script>
+    <script src="assets/app-session.js?v=1.4.2"></script>
+    <script src="assets/agentic-coordinator.js?v=1.4.2"></script>
+    <script src="assets/app-state.js?v=1.4.2"></script>
+    <script src="assets/app-ui.js?v=1.4.2"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -95,7 +95,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.1</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.2</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -260,7 +260,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.1</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.2</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1182,9 +1182,21 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.4.1';
+        const APP_VERSION = 'v1.4.2';
 
-        // Non-destructive Migration & Data Recovery Engine v6.3
+        // Deletion records survive backup recovery and saves from an older open tab.
+        function getDeletedSubjectIds() {
+            const ids = JSON.parse(localStorage.getItem('testmaker_deleted_subject_ids') || '[]');
+            if (!Array.isArray(ids)) throw new Error('Invalid deleted-subject records.');
+            return ids.map(String);
+        }
+
+        function excludeDeletedSubjects(subjects) {
+            const deletedIds = new Set(getDeletedSubjectIds());
+            return subjects.filter(subject => !deletedIds.has(String(subject.id)));
+        }
+
+        // Non-destructive Migration & Data Recovery Engine v6.4
         function loadAndMigrateState() {
             let subjectsLoaded = false;
             let schoolYearsLoaded = false;
@@ -1207,21 +1219,20 @@
 
             // 2. Load saved subjects
             const savedState = localStorage.getItem('testmaker_state');
-            if (savedState) {
+            if (savedState !== null) {
                 try {
                     const parsedState = JSON.parse(savedState);
-                    if (Array.isArray(parsedState)) {
-                        state.subjects = parsedState;
-                        subjectsLoaded = true;
-                    }
+                    if (!Array.isArray(parsedState)) throw new Error('Saved subjects must be an array.');
+                    state.subjects = parsedState;
+                    subjectsLoaded = true;
                 } catch(e){
                     console.error('Failed to parse testmaker_state:', e);
                     corruptedStorageDetected = true;
                 }
             }
 
-            // 3. Fallback to pre-import backup ONLY if localStorage testmaker_state was completely missing
-            if (!subjectsLoaded) {
+            // Recover only a missing workspace; never overwrite malformed saved data with a backup.
+            if (!subjectsLoaded && savedState === null) {
                 const preImportBackup = localStorage.getItem('testmaker_pre_import_backup');
                 if (preImportBackup) {
                     try {
@@ -1246,8 +1257,14 @@
             if (!subjectsLoaded && !corruptedStorageDetected) {
                 if (localStorage.getItem('testmaker_initialized') !== 'true') {
                     state.subjects = JSON.parse(JSON.stringify(DEFAULT_SUBJECTS));
-                    localStorage.setItem('testmaker_initialized', 'true');
                 }
+            }
+
+            try {
+                state.subjects = excludeDeletedSubjects(state.subjects);
+            } catch (error) {
+                corruptedStorageDetected = true;
+                showStorageError('Could not read deleted-subject records: ' + error.message);
             }
 
             // 5. Load settings, view & history from localStorage, pre-import backup, and IndexedDB
@@ -1388,6 +1405,7 @@
                         else comp.bank = 'UNASSIGNED';
                     }
 
+                    if (comp.bank === 'TERM') comp.bank = 'ADDITIONAL';
                     if (comp.targetS1 === undefined) comp.targetS1 = comp.bank === 'S1';
                     if (comp.targetS2 === undefined) comp.targetS2 = comp.bank === 'S2';
                     if (comp.targetTerm === undefined) comp.targetTerm = true;
@@ -1422,8 +1440,14 @@
             try {
                 window.state = state; // Keep window.state synchronized
 
+                state.subjects = excludeDeletedSubjects(state.subjects);
                 const subjectsJson = JSON.stringify(state.subjects);
                 const schoolYearsJson = JSON.stringify(state.schoolYears);
+
+                // Save workspace changes before serializing the potentially large exam history.
+                localStorage.setItem('testmaker_state', subjectsJson);
+                localStorage.setItem('testmaker_school_years', schoolYearsJson);
+                localStorage.setItem('testmaker_initialized', 'true');
 
                 // Ensure history items are clean arrays before stringifying
                 const cleanHistory = (state.history || []).map(item => {
@@ -1435,10 +1459,9 @@
                 });
                 const historyJson = JSON.stringify(cleanHistory);
 
-                localStorage.setItem('testmaker_state', subjectsJson);
-                localStorage.setItem('testmaker_school_years', schoolYearsJson);
                 if (state.currentSchoolYearId) localStorage.setItem('testmaker_current_sy', state.currentSchoolYearId);
                 if (state.currentSubjectId) localStorage.setItem('testmaker_current_subject', state.currentSubjectId);
+                else localStorage.removeItem('testmaker_current_subject');
                 if (state.currentTerm) localStorage.setItem('testmaker_current_term', state.currentTerm);
                 if (state.currentView) localStorage.setItem('testmaker_current_view', state.currentView);
                 if (state.selectedModel) localStorage.setItem('testmaker_model', state.selectedModel);
@@ -1839,7 +1862,7 @@
             card.className = 'bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-all';
 
             if (type === 'S1') {
-                const s1Comps = termComps.filter(c => c.bank === 'S1');
+                const s1Comps = AppLogic.getAssessmentCompetencies(subject, termKey, 'S1');
                 const s1Hours = s1Comps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
                 const s1Count = getAssessmentItemCount(subject, termKey, 'S1');
 
@@ -1878,7 +1901,7 @@
                     </div>
                 `;
             } else if (type === 'S2') {
-                const s2Comps = termComps.filter(c => c.bank === 'S2');
+                const s2Comps = AppLogic.getAssessmentCompetencies(subject, termKey, 'S2');
                 const s2Hours = s2Comps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
                 const s2Count = getAssessmentItemCount(subject, termKey, 'S2');
 
@@ -1921,31 +1944,10 @@
                 if (!subject.termExamSources[termKey]) {
                     subject.termExamSources[termKey] = { includeS1: true, includeS2: true, includeAdditional: true, includeUnassigned: true };
                 }
-                const sources = subject.termExamSources[termKey];
-
-                const s1Comps = termComps.filter(c => c.bank === 'S1');
-                const s2Comps = termComps.filter(c => c.bank === 'S2');
                 const addComps = termComps.filter(c => c.bank === 'ADDITIONAL');
-                const unassignedComps = termComps.filter(c => c.bank === 'UNASSIGNED' || !c.bank);
-
-                let selectedComps = 0;
-                let selectedHours = 0;
-                if (sources.includeS1) {
-                    selectedComps += s1Comps.length;
-                    selectedHours += s1Comps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-                }
-                if (sources.includeS2) {
-                    selectedComps += s2Comps.length;
-                    selectedHours += s2Comps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-                }
-                if (sources.includeAdditional) {
-                    selectedComps += addComps.length;
-                    selectedHours += addComps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-                }
-                if (sources.includeUnassigned) {
-                    selectedComps += unassignedComps.length;
-                    selectedHours += unassignedComps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-                }
+                const selected = AppLogic.getAssessmentCompetencies(subject, termKey, 'TERM');
+                const selectedComps = selected.length;
+                const selectedHours = selected.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
 
                 const termCount = getAssessmentItemCount(subject, termKey, 'TERM');
 
@@ -2234,7 +2236,7 @@
                 if (showAdditional) {
                     addWrapper.classList.remove('hidden');
                     document.getElementById('cov-count-additional').innerText = `${additionalCount} comps`;
-                    document.getElementById('cov-inc-additional').checked = sources.includeAdditional !== false;
+                    document.getElementById('cov-inc-additional').checked = !!sources.includeAdditional;
                 } else {
                     addWrapper.classList.add('hidden');
                 }
@@ -2273,35 +2275,17 @@
             const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
             if (!subject) return;
 
-            const termComps = (subject.competencies || []).filter(c => (c.term || 'T1') === activeCoverageTermKey);
             const incS1 = document.getElementById('cov-inc-s1').checked;
             const incS2 = document.getElementById('cov-inc-s2').checked;
             const incAdditional = document.getElementById('cov-inc-additional')?.checked || false;
             const incUnassigned = document.getElementById('cov-inc-unassigned')?.checked || false;
 
-            let totalComps = 0;
-            let totalHours = 0;
-
-            if (incS1) {
-                const s1 = termComps.filter(c => c.bank === 'S1');
-                totalComps += s1.length;
-                totalHours += s1.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-            }
-            if (incS2) {
-                const s2 = termComps.filter(c => c.bank === 'S2');
-                totalComps += s2.length;
-                totalHours += s2.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-            }
-            if (incAdditional) {
-                const add = termComps.filter(c => c.bank === 'ADDITIONAL');
-                totalComps += add.length;
-                totalHours += add.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-            }
-            if (incUnassigned) {
-                const un = termComps.filter(c => c.bank === 'UNASSIGNED' || !c.bank);
-                totalComps += un.length;
-                totalHours += un.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
-            }
+            const selected = AppLogic.getAssessmentCompetencies(subject, activeCoverageTermKey, 'TERM', {
+                includeS1: incS1, includeS2: incS2,
+                includeAdditional: incAdditional, includeUnassigned: incUnassigned
+            });
+            const totalComps = selected.length;
+            const totalHours = selected.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
 
             const previewText = document.getElementById('cov-preview-text');
             if (previewText) {
@@ -2417,24 +2401,10 @@
                 examTitleInput.value = `${subject.name} - ${typeMap[assessmentType]} (${termMap[termKey]})`;
             }
 
-            // Calculate scope preview
-            const termComps = (subject.competencies || []).filter(c => (c.term || 'T1') === termKey);
-            let targetComps = [];
-
-            if (assessmentType === 'S1') {
-                targetComps = termComps.filter(c => c.bank === 'S1');
-            } else if (assessmentType === 'S2') {
-                targetComps = termComps.filter(c => c.bank === 'S2');
-            } else if (assessmentType === 'TERM') {
-                const sources = (subject.termExamSources && subject.termExamSources[termKey])
-                    ? subject.termExamSources[termKey]
-                    : { includeS1: true, includeS2: true, includeAdditional: true, includeUnassigned: true };
-
-                if (sources.includeS1) targetComps.push(...termComps.filter(c => c.bank === 'S1'));
-                if (sources.includeS2) targetComps.push(...termComps.filter(c => c.bank === 'S2'));
-                if (sources.includeAdditional) targetComps.push(...termComps.filter(c => c.bank === 'ADDITIONAL'));
-                if (sources.includeUnassigned) targetComps.push(...termComps.filter(c => c.bank === 'UNASSIGNED' || !c.bank));
-            }
+            // Use the same saved item count and competency scope as the assessment card.
+            const totalItemsInput = document.getElementById('total-items');
+            if (totalItemsInput) totalItemsInput.value = getAssessmentItemCount(subject, termKey, assessmentType);
+            const targetComps = AppLogic.getAssessmentCompetencies(subject, termKey, assessmentType);
 
             const totalHours = targetComps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
             const scopeText = document.getElementById('setup-modal-scope-text');
@@ -2809,6 +2779,20 @@
 
             const chk = document.getElementById('delete-include-history');
             const includeHistory = chk ? chk.checked : false;
+
+            // Persist and verify the deletion before changing the visible workspace.
+            // A small record remains effective even when a larger workspace save exceeds quota.
+            try {
+                const deletedIds = [...new Set([...getDeletedSubjectIds(), String(pendingDeleteSubjectId)])];
+                const deletedJson = JSON.stringify(deletedIds);
+                localStorage.setItem('testmaker_deleted_subject_ids', deletedJson);
+                if (localStorage.getItem('testmaker_deleted_subject_ids') !== deletedJson) {
+                    throw new Error('Browser storage did not retain the deletion.');
+                }
+            } catch (error) {
+                showStorageError('Subject was not deleted because browser storage could not save the deletion: ' + error.message);
+                return;
+            }
 
             // 1. Remove subject & competencies by ID
             state.subjects = state.subjects.filter(s => s.id !== pendingDeleteSubjectId);
@@ -3202,19 +3186,29 @@
         }
 
         async function handleAgenticAssessmentGeneration() {
-            const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
+            const subject = state.subjects.find(s => s.id === activeGenerationSubId && s.schoolYearId === state.currentSchoolYearId);
             if (!subject) return;
 
-            const termKey = state.currentTerm || 'T1';
-            const termComps = (subject.competencies || []).filter(c => (c.term || 'T1') === termKey);
-            const targetComps = termComps.filter(c => c.bank === (activeGenerationTarget || 'S1'));
+            const termKey = activeGenerationTermKey;
+            const targetComps = AppLogic.getAssessmentCompetencies(subject, termKey, activeGenerationTarget);
 
             if (targetComps.length === 0) {
-                alert("No competencies assigned to this assessment box. Please assign competencies first.");
+                alert(activeGenerationTarget === 'TERM'
+                    ? "No competencies selected for this term exam. Open Configure Coverage and select banks containing competencies."
+                    : "No competencies assigned to this assessment box. Please assign competencies first.");
                 return;
             }
 
-            const totalExamItems = parseInt(document.getElementById('total-items')?.value || '10', 10);
+            if (!state.apiKey) {
+                alert("Please set your Gemini API Key in 'Fixed Prompt' settings.");
+                openSystemPrompt();
+                return;
+            }
+            const totalExamItems = Number(document.getElementById('total-items')?.value);
+            if (!Number.isInteger(totalExamItems) || totalExamItems < 1 || totalExamItems > 100) {
+                alert("Please enter a whole number from 1 to 100 for Total Items.");
+                return;
+            }
             const examTitle = document.getElementById('exam-title')?.value || `${subject.name} Assessment`;
             const category = document.getElementById('student-category')?.value || 'A';
 
@@ -4052,16 +4046,10 @@
             const category = document.getElementById('student-category').value;
             const target = document.getElementById('exam-target').value;
             
-            // Filter competencies based on target and current active term
-            const targetCompetencies = subject.competencies.filter(c => {
-                if ((c.term || 'T1') !== state.currentTerm) return false;
-                if (target === 'S1') return c.targetS1;
-                if (target === 'S2') return c.targetS2;
-                return c.targetTerm || (!c.targetS1 && !c.targetS2 && !c.targetTerm);
-            });
+            const targetCompetencies = AppLogic.getAssessmentCompetencies(subject, state.currentTerm, target);
 
             if (targetCompetencies.length === 0) {
-                alert(`No competencies are assigned to ${document.getElementById('exam-target').selectedOptions[0].text}. Please check the checkboxes on your cards.`);
+                alert("No competencies selected for this assessment. Check its competency bank and, for term exams, Configure Coverage.");
                 return;
             }
 
@@ -4674,7 +4662,14 @@
                 }
             }
 
-            saveToLocalStorage();
+            // An explicit import may intentionally restore previously deleted subjects.
+            if (Array.isArray(pendingImportRawData.subjects)) {
+                const importedIds = new Set(pendingImportRawData.subjects.map(sub => String(sub.id)));
+                localStorage.setItem('testmaker_deleted_subject_ids',
+                    JSON.stringify(getDeletedSubjectIds().filter(id => !importedIds.has(id))));
+            }
+
+            if (!saveToLocalStorage()) return;
             migrateStateV6();
             closeImportPreviewModal();
 

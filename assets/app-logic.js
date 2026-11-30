@@ -3,6 +3,27 @@
  */
 
 const AppLogic = {
+    // Keep cards, coverage previews, and both generation paths on the same scope.
+    getAssessmentCompetencies(subject, termKey, target, coverageOverride) {
+        const termComps = (subject?.competencies || []).filter(c => (c.term || 'T1') === termKey);
+        const sources = coverageOverride || subject?.termExamSources?.[termKey]
+            || { includeS1: true, includeS2: true, includeAdditional: true, includeUnassigned: true };
+        const inSummative = (comp, bank) => comp.bank
+            ? comp.bank === bank
+            : !!comp[bank === 'S1' ? 'targetS1' : 'targetS2'];
+
+        return termComps.filter(comp => {
+            if (target === 'S1' || target === 'S2') return inSummative(comp, target);
+            if (target !== 'TERM') return false;
+            const unassigned = comp.bank === 'UNASSIGNED'
+                || (!comp.bank && !comp.targetS1 && !comp.targetS2);
+            return (sources.includeS1 && inSummative(comp, 'S1'))
+                || (sources.includeS2 && inSummative(comp, 'S2'))
+                || (sources.includeAdditional && ['ADDITIONAL', 'TERM'].includes(comp.bank))
+                || (sources.includeUnassigned && unassigned);
+        });
+    },
+
     /**
      * Calculates proportional item distribution across competencies using the
      * Largest Remainder Method (Hamilton/Hare-Niemeyer Method).

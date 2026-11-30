@@ -340,21 +340,19 @@ const AppLogic = {
 
     /**
      * Validates a single question item against deterministic schema constraints.
-     * Supports both canonical three-part items (stimulus, stem, options) and legacy items.
+     * Requires the canonical three-part item format (stimulus, stem, options).
      */
     validateQuestion(q) {
         if (!q || typeof q !== 'object') {
             return { isValid: false, error: 'Question is not a valid object.' };
         }
 
-        const stemText = this.getItemStem(q);
-        if (!stemText) {
-            return { isValid: false, error: 'Question stem is missing or empty.' };
+        if (typeof q.stimulus !== 'string' || q.stimulus.trim() === '') {
+            return { isValid: false, error: 'Required educational stimulus is missing or empty.' };
         }
 
-        // Structured items containing stimulus must have a nonempty stimulus string
-        if (q.stimulus !== undefined && (typeof q.stimulus !== 'string' || q.stimulus.trim() === '')) {
-            return { isValid: false, error: 'Question stimulus is empty or not a string.' };
+        if (typeof q.stem !== 'string' || q.stem.trim() === '') {
+            return { isValid: false, error: 'Required question stem is missing or empty.' };
         }
 
         if (!Array.isArray(q.options) || q.options.length !== 4) {
@@ -457,8 +455,9 @@ const AppLogic = {
         }
 
         // 2. Short question stem check & Answer Leakage Detection
-        if (typeof q.question === 'string') {
-            const stemTrimmed = q.question.trim();
+        const stemForReview = this.getItemStem(q);
+        if (stemForReview) {
+            const stemTrimmed = stemForReview.trim();
             if (stemTrimmed.length < 25) {
                 warnings.push("Short question stem (possible missing contextual stimulus).");
             }
@@ -494,11 +493,13 @@ const AppLogic = {
         }
 
         // 3. Duplicate question stem check across the assessment
-        if (typeof q.question === 'string' && Array.isArray(allQuestions) && allQuestions.length > 1) {
-            const currentNormStem = q.question.trim().toLowerCase().replace(/[^\w]/g, '');
+        const currentStem = this.getItemStem(q);
+        if (currentStem && Array.isArray(allQuestions) && allQuestions.length > 1) {
+            const currentNormStem = currentStem.toLowerCase().replace(/[^\w]/g, '');
             const matchCount = allQuestions.filter(otherQ => {
-                if (!otherQ || typeof otherQ.question !== 'string') return false;
-                const otherNormStem = otherQ.question.trim().toLowerCase().replace(/[^\w]/g, '');
+                const otherStem = this.getItemStem(otherQ);
+                if (!otherStem) return false;
+                const otherNormStem = otherStem.toLowerCase().replace(/[^\w]/g, '');
                 return currentNormStem === otherNormStem;
             }).length;
 

@@ -141,7 +141,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
    - NO CREATING LEVEL: Do not generate "Create" level items for multiple-choice questions.
 
 4. "LEARNING WHILE TESTING" STIMULUS DESIGN BY BLOOM'S TAXONOMY LEVEL:
-   - Every question MUST begin with an educational lead-in stimulus. No naked questions. No labels like "Stimulus:".
+   - Every question MUST contain separate "stimulus" and "stem" fields. Never combine them.
+   - Present the stimulus first, then the direct question stem based on it, then four options.
    - The stimulus MUST reinforce taught concepts without giving away, paraphrasing, or stating the correct answer text.
    - Stimulus construction rules:
      * REMEMBERING: Brief factual/situational introduction setting up the taught topic without revealing the target fact.
@@ -192,7 +193,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
      "identified_competency_level": "Highest permitted Bloom's level for this competency",
      "questions": [
        {
-         "question": "Educational stimulus followed by clear question stem...",
+         "stimulus": "Educational situation or scenario...",
+         "stem": "Direct question or task based on the stimulus...",
          "options": [
            "Option A text",
            "Option B text",
@@ -396,11 +398,13 @@ ${JSON.stringify(systemPrompt, null, 2)}
    Avoid creating scenarios or question stems similar to these previously accepted items:
    ${previousSummaryText}
 
-4. MANDATORY INSTRUCTIONAL LANGUAGE & DISTRACTOR RULES:
-   - Use primary language of competency/notes.
-   - Every question MUST begin with an educational lead-in stimulus without giving away the correct answer text.
-   - THREE CREDIBLE MISCONCEPTION DISTRACTORS: Must represent realistic student misunderstandings (e.g., confusing related concepts, reversing cause/effect, applying rules to wrong contexts, overgeneralizing).
-   - NO ABSURD DISTRACTORS & NO EXTREME ABSOLUTES: Strictly forbid joke choices or artificial "always/never/completely" giveaways.
+4. MANDATORY THREE-PART ITEM STRUCTURE & DISTRACTOR RULES:
+   - Every item MUST have a separate "stimulus" and "stem" field. Never combine them into one field.
+   - "stimulus": A concise educational situation, case, source, or scenario relevant to the competency, without revealing the answer.
+   - "stem": A direct question or task based on the stimulus, written to require the exact Bloom level assigned to this slot. Do not repeat the stimulus.
+   - Generate the stimulus first, then the stem, then exactly four answer options. The stem must make sense with its stimulus.
+   - THREE CREDIBLE MISCONCEPTION DISTRACTORS: represent realistic student misunderstandings (e.g., confusing related concepts, reversing cause/effect, applying rules to wrong contexts, overgeneralizing).
+   - NO ABSURD DISTRACTORS & NO EXTREME ABSOLUTES: forbid joke choices or artificial "always/never/completely" giveaways.
    - All 4 options must be comparable in word count, detail, and grammatical structure.
    - Strictly forbid "All/None of the above" or combined choices.
 
@@ -409,7 +413,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
    {
      "questions": [
        {
-         "question": "Educational stimulus followed by clear question stem...",
+         "stimulus": "Educational situation or scenario...",
+         "stem": "Direct question or task that applies the required cognitive operation...",
          "options": [
            "Option A text",
            "Option B text",
@@ -772,7 +777,8 @@ ORIGINAL ITEM:
 - LEARNING COMPETENCY: "${competency}"
 - TEACHER GUIDANCE & NOTES: "${formattedNotes}"
 - ASSIGNED COGNITIVE LEVEL: "${questionItem.cognitive_level || 'Remembering'}"
-- CURRENT QUESTION TEXT: "${questionItem.question}"
+- CURRENT STIMULUS: "${questionItem.stimulus || ''}"
+- CURRENT QUESTION STEM: "${questionItem.stem || questionItem.question || ''}"
 - CURRENT OPTIONS: ${JSON.stringify(questionItem.options)}
 - CURRENT CORRECT ANSWER INDEX: ${questionItem.answer_index}
 - CURRENT RATIONALE: "${questionItem.rationale || ''}"
@@ -783,14 +789,17 @@ ${reviewFinding}
 REPAIR DIRECTIVES:
 1. Fix ONLY the specific quality defect identified in the review findings (e.g. replace an implausible distractor, eliminate answer leakage, or correct answer key alignment).
 2. PRESERVE the intended competency, cognitive operation ("${questionItem.cognitive_level || 'Remembering'}"), and core instructional concept.
-3. Ensure all 4 options remain parallel in length, tone, and grammatical structure.
-4. Ensure exactly 1 option is defensibly correct and all 3 distractors represent plausible student misconceptions.
-5. Do NOT reference option letters (e.g. Option A, Choice B) in the rationale.
+3. Keep "stimulus" and "stem" as separate fields. Preserve and improve the stimulus only when needed for the identified defect; never merge it into the stem.
+4. Ensure the stem tests the assigned cognitive operation and follows the stimulus.
+5. Ensure all 4 options remain parallel in length, tone, and grammatical structure.
+6. Ensure exactly 1 option is defensibly correct and all 3 distractors represent plausible student misconceptions.
+7. Do NOT reference option letters (e.g. Option A, Choice B) in the rationale.
 
 REQUIRED JSON OUTPUT SCHEMA:
 Return ONLY a valid JSON object matching this schema (NO MARKDOWN, NO COMMENTS):
 {
-  "question": "Updated educational stimulus followed by clear question stem...",
+  "stimulus": "Updated educational situation or scenario...",
+  "stem": "Updated direct question or task based on the stimulus...",
   "options": [
     "Option A text",
     "Option B text",

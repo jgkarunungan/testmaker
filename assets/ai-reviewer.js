@@ -11,7 +11,7 @@ function generateContentFingerprint(results) {
             ? AppLogic.getQuestions(res)
             : (Array.isArray(res.questions) ? res.questions : (res.questions?.questions || []));
         qs.forEach(q => {
-            rawStr += (q.question || '') + (q.options ? q.options.join('|') : '') + q.answer_index + (q.cognitive_level || '');
+            rawStr += (AppLogic.getItemStimulus(q) + AppLogic.getItemStem(q)) + (q.options ? q.options.join('|') : '') + q.answer_index + (q.cognitive_level || '');
         });
     });
     let hash = 0;
@@ -58,7 +58,8 @@ const AppReviewSession = {
                     item_id: itemId,
                     competency: res.competency || 'General Competency',
                     teacher_notes: (res.notes && res.notes.trim().length > 0) ? res.notes.trim() : "[NO NOTES SPECIFIED]",
-                    question_text: q.question,
+                    question_text: AppLogic.getItemStem(q),
+                    stimulus_text: AppLogic.getItemStimulus(q),
                     options: q.options || [],
                     declared_cognitive_level: q.cognitive_level || 'Remembering'
                 });
@@ -327,7 +328,7 @@ const AIReviewer = {
                 itemReports.push({
                     itemId,
                     competency: item.competency,
-                    questionStem: origQuestion.question,
+                    questionStem: AppLogic.getItemStem(origQuestion),
                     options: origQuestion.options,
                     originalAnswerIndex: origQuestion.answer_index,
                     originalCognitiveLevel: origQuestion.cognitive_level,

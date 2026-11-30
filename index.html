@@ -3137,11 +3137,13 @@
                     const field = selectedRefinement.field;
                     const optIdx = selectedRefinement.optIdx;
 
-                    if (field === 'question') {
-                        targetQuestion.question = targetQuestion.question.includes(selectedRefinement.text)
-                            ? targetQuestion.question.replace(selectedRefinement.text, refinedText)
+                    if (field === 'stem' || field === 'question') {
+                        const stemField = typeof targetQuestion.stem === 'string' ? 'stem' : 'question';
+                        const currentStem = targetQuestion[stemField] || '';
+                        targetQuestion[stemField] = currentStem.includes(selectedRefinement.text)
+                            ? currentStem.replace(selectedRefinement.text, refinedText)
                             : refinedText;
-                    } else if (field === 'option' && optIdx !== null && Array.isArray(targetQuestion.options)) {
+                    } else if (field === 'option' && optIdx !== null && Array.isArray(targetQuestion.options))
                         const prevOptionValue = targetQuestion.options[optIdx];
                         const updatedOption = prevOptionValue.includes(selectedRefinement.text)
                             ? prevOptionValue.replace(selectedRefinement.text, refinedText)
@@ -3475,7 +3477,7 @@
                             </div>
                         ` : ''}
                         <div class="flex justify-between items-start mb-4">
-                            <p class="text-white font-medium flex-1" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="question">
+                            <p class="text-white font-medium flex-1" data-res-idx="${resIdx}" data-q-idx="${qIdx}" data-field="stem">
                                 <span class="text-slate-500 mr-2">Q${globalCounter++}.</span>
                                 ${q.stem || q.question}
                             </p>
@@ -4941,7 +4943,7 @@
                 allQs.forEach(q => {
                     key += `
                         <div style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 10px; font-size: 11px;">
-                            <strong>Q${globalCounter++}. (${String.fromCharCode(65 + q.answer_index)})</strong> <em>${escapeHtml(q.question)}</em><br>
+                            <strong>Q${globalCounter++}. (${String.fromCharCode(65 + q.answer_index)})</strong> <em>${escapeHtml(AppLogic.getItemStem(q))}</em><br>
                             <span style="color: #333;"><strong>Rationale:</strong> ${escapeHtml(q.rationale || 'No rationale provided.')}</span>
                         </div>
                     `;

@@ -573,14 +573,9 @@ ${JSON.stringify(stageBBatch, null, 2)}
             clean = clean.substring(start, end + 1);
         }
         try {
-            return JSON.parse(clean);
+            return AppLogic.parseAIJsonResponse(clean);
         } catch (e) {
-            try {
-                const fixed = clean.replace(/[\r\n\t]/g, ' ').replace(/[\u0000-\u001F]+/g, ' ');
-                return JSON.parse(fixed);
-            } catch (err2) {
-                return { reviews: [], rationale_audits: [] };
-            }
+            return { reviews: [], rationale_audits: [] };
         }
     },
 

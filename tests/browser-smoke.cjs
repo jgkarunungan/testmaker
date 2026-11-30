@@ -88,7 +88,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.7');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.4.8');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`

@@ -339,6 +339,58 @@ const AppLogic = {
     },
 
     /**
+     * Parses JSON returned by an AI model, escaping raw control characters that
+     * appear inside quoted string values while preserving the rest of the response.
+     */
+    parseAIJsonResponse(text) {
+        const source = String(text || '').trim();
+        try {
+            return JSON.parse(source);
+        } catch (originalError) {
+            let sanitized = '';
+            let inString = false;
+            let escaped = false;
+            const slash = String.fromCharCode(92);
+
+            for (const char of source) {
+                const code = char.charCodeAt(0);
+
+                if (!inString) {
+                    sanitized += char;
+                    if (char === '"') inString = true;
+                    continue;
+                }
+
+                if (escaped) {
+                    if (code < 0x20) {
+                        const escapedControl = JSON.stringify(char).slice(1, -1);
+                        sanitized = sanitized.slice(0, -1) + slash + slash + escapedControl;
+                    } else {
+                        sanitized += char;
+                    }
+                    escaped = false;
+                    continue;
+                }
+
+                if (code === 92) {
+                    sanitized += char;
+                    escaped = true;
+                } else if (char === '"') {
+                    sanitized += char;
+                    inString = false;
+                } else if (code < 0x20) {
+                    sanitized += JSON.stringify(char).slice(1, -1);
+                } else {
+                    sanitized += char;
+                }
+            }
+
+            if (sanitized === source) throw originalError;
+            return JSON.parse(sanitized);
+        }
+    },
+
+    /**
      * Validates a single question item against deterministic schema constraints.
      * Requires the canonical three-part item format (stimulus, stem, options).
      */

@@ -279,7 +279,7 @@ const AgenticCoordinator = {
             if (start !== -1 && end !== -1) {
                 cleanJson = cleanJson.substring(start, end + 1);
             }
-            const parsedObj = JSON.parse(cleanJson);
+            const parsedObj = AppLogic.parseAIJsonResponse(cleanJson);
             const questions = parsedObj.questions || (Array.isArray(parsedObj) ? parsedObj : []);
 
             questions.forEach((qItem, idx) => {
@@ -423,7 +423,7 @@ const AgenticCoordinator = {
                 const start = cleanJson.indexOf('{');
                 const end = cleanJson.lastIndexOf('}');
                 if (start !== -1 && end !== -1) cleanJson = cleanJson.substring(start, end + 1);
-                const repairedQ = JSON.parse(cleanJson);
+                const repairedQ = AppLogic.parseAIJsonResponse(cleanJson);
                 const validation = AppLogic.validateBlueprintQuestion(repairedQ, slotObj);
                 if (!validation.isValid) {
                     publish('REPAIR_REJECTED', `${label}: invalid revision (${validation.error}). Previous question retained.`,

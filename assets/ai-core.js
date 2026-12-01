@@ -335,7 +335,7 @@ RETURN ONLY THE UPDATED JSON OBJECT. NO MARKDOWN.`;
         if (start !== -1 && end !== -1) {
             const jsonText = cleanJson.substring(start, end + 1);
             try {
-                JSON.parse(jsonText); // Validate JSON
+                AppLogic.parseAIJsonResponse(jsonText); // Validate and repair raw control characters when needed
                 return { text: jsonText, success: true };
             } catch (e) {
                 return { success: false, text: "AI returned invalid JSON: " + jsonText };
@@ -593,7 +593,7 @@ ${JSON.stringify(systemPrompt, null, 2)}
         if (start !== -1 && end !== -1) {
             const jsonText = cleanJson.substring(start, end + 1);
             try {
-                const parsedObj = JSON.parse(jsonText);
+                const parsedObj = AppLogic.parseAIJsonResponse(jsonText);
                 if (Array.isArray(parsedObj.questions)) {
                     parsedObj.questions.forEach(q => {
                         if (!q.cognitive_level) q.cognitive_level = targetBloomLevel;

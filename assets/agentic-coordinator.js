@@ -485,6 +485,8 @@ const AgenticCoordinator = {
                     compMap.set(key, {
                         competency: title,
                         competencyId: slot.competencyId,
+                        competencyIndex: key,
+                        bank: slot.bank || null,
                         identified_competency_level: slot.cognitiveCeiling,
                         notes: slot.notes,
                         hours: slot.hours,
@@ -501,6 +503,55 @@ const AgenticCoordinator = {
         });
 
         return Array.from(compMap.values());
+    },
+
+    validateCompletedResultsSnapshot(results) {
+        const appSess = AppSession.loadSavedSession();
+        if (!appSess || !Array.isArray(appSess.blueprintSlots) || !Array.isArray(results)) {
+            throw new Error('Cannot verify final competency coverage without the active exam blueprint.');
+        }
+
+        const expectedByCompetency = new Map();
+        appSess.blueprintSlots.forEach(slot => {
+            if (!Number.isInteger(slot.competencyIndex)) {
+                throw new Error('The exam blueprint is missing a competency identity. Please restart generation.');
+            }
+            if (slot.status !== 'ACCEPTED' || !slot.acceptedQuestion) {
+                throw new Error(`Competency "${slot.competencyTitle}" still has an unfinished question slot.`);
+            }
+            if (!expectedByCompetency.has(slot.competencyIndex)) expectedByCompetency.set(slot.competencyIndex, []);
+            expectedByCompetency.get(slot.competencyIndex).push(slot.slotId);
+        });
+
+        if (results.length !== expectedByCompetency.size) {
+            throw new Error(`Final exam has ${results.length} competency groups, but its blueprint requires ${expectedByCompetency.size}. No exam was finalized.`);
+        }
+
+        const actualByCompetency = new Map();
+        results.forEach(result => {
+            if (!Number.isInteger(result.competencyIndex) || actualByCompetency.has(result.competencyIndex)) {
+                throw new Error('Final exam groups are missing or duplicating competency identities. No exam was finalized.');
+            }
+            const questions = AppLogic.getQuestions(result);
+            const ids = questions.map((question, index) => question.slotId || result.blueprintSlotIds?.[index]).filter(Boolean);
+            actualByCompetency.set(result.competencyIndex, ids);
+        });
+
+        expectedByCompetency.forEach((expectedSlotIds, competencyIndex) => {
+            const actualSlotIds = actualByCompetency.get(competencyIndex);
+            if (!actualSlotIds || actualSlotIds.length !== expectedSlotIds.length ||
+                expectedSlotIds.some(slotId => !actualSlotIds.includes(slotId))) {
+                const title = appSess.blueprintSlots.find(slot => slot.competencyIndex === competencyIndex)?.competencyTitle || `#${competencyIndex + 1}`;
+                throw new Error(`Final exam does not contain all planned questions for competency "${title}". No exam was finalized.`);
+            }
+        });
+
+        const generatedItems = Array.from(actualByCompetency.values()).reduce((sum, ids) => sum + ids.length, 0);
+        if (generatedItems !== appSess.totalRequestedItems) {
+            throw new Error(`Final exam contains ${generatedItems} questions; the blueprint requires ${appSess.totalRequestedItems}. No exam was finalized.`);
+        }
+
+        return { competencyCount: expectedByCompetency.size, itemCount: generatedItems };
     },
 
     recordAction(action, reason) {

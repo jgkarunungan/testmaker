@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.4.9 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.4.10 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.4.9"></script>
-    <script src="assets/ai-scheduler.js?v=1.4.9"></script>
-    <script src="assets/ai-core.js?v=1.4.9"></script>
-    <script src="assets/ai-reviewer.js?v=1.4.9"></script>
-    <script src="assets/app-session.js?v=1.4.9"></script>
-    <script src="assets/agentic-coordinator.js?v=1.4.9"></script>
-    <script src="assets/app-state.js?v=1.4.9"></script>
-    <script src="assets/app-ui.js?v=1.4.9"></script>
+    <script src="assets/app-logic.js?v=1.4.10"></script>
+    <script src="assets/ai-scheduler.js?v=1.4.10"></script>
+    <script src="assets/ai-core.js?v=1.4.10"></script>
+    <script src="assets/ai-reviewer.js?v=1.4.10"></script>
+    <script src="assets/app-session.js?v=1.4.10"></script>
+    <script src="assets/agentic-coordinator.js?v=1.4.10"></script>
+    <script src="assets/app-state.js?v=1.4.10"></script>
+    <script src="assets/app-ui.js?v=1.4.10"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -109,7 +109,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.9</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.10</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -274,7 +274,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.9</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.10</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1196,7 +1196,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.4.9';
+        const APP_VERSION = 'v1.4.10';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3178,38 +3178,85 @@
             }
         }
 
-        function copyToClipboard() {
-            if (!lastGeneratedResults) return;
-            
+        async function copyToClipboard() {
+            if (!Array.isArray(lastGeneratedResults) || lastGeneratedResults.length === 0) {
+                alert("There is no generated exam to copy.");
+                return;
+            }
+
             let hasValidationErrors = false;
-            let aikenText = "";
+            const aikenItems = [];
+
             lastGeneratedResults.forEach(res => {
-                const questions = getQuestionsArray(res);
-                questions.forEach(q => {
-                    if (q._validationError) {
+                getQuestionsArray(res).forEach(q => {
+                    const stimulus = (typeof AppLogic !== 'undefined' && AppLogic.getItemStimulus)
+                        ? AppLogic.getItemStimulus(q)
+                        : String(q?.stimulus || '').trim();
+                    const stem = (typeof AppLogic !== 'undefined' && AppLogic.getItemStem)
+                        ? AppLogic.getItemStem(q)
+                        : String(q?.stem || q?.question || '').trim();
+                    const questionText = [stimulus, stem].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+                    const options = Array.isArray(q?.options) ? q.options : [];
+                    const answerIndex = q?.answer_index;
+
+                    if (!questionText || options.length !== 4 ||
+                        options.some(option => typeof option !== 'string' || !option.trim()) ||
+                        !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3 ||
+                        q._validationError) {
                         hasValidationErrors = true;
+                        return;
                     }
-                    // Question text
-                    aikenText += q.question.replace(/\n/g, " ") + "\n";
-                    
-                    // Options A, B, C, D
-                    if (q.options && Array.isArray(q.options)) {
-                        q.options.forEach((opt, i) => {
-                            aikenText += String.fromCharCode(65 + i) + ". " + opt + "\n";
-                        });
-                    }
-                    
-                    // Correct Answer
-                    aikenText += "ANSWER: " + String.fromCharCode(65 + q.answer_index) + "\n\n";
+
+                    const cleanLine = value => String(value).replace(/\s+/g, ' ').trim();
+                    const optionLines = options.map((option, index) =>
+                        String.fromCharCode(65 + index) + '. ' + cleanLine(option)
+                    );
+                    aikenItems.push([
+                        cleanLine(questionText),
+                        ...optionLines,
+                        'ANSWER: ' + String.fromCharCode(65 + answerIndex)
+                    ].join('\n'));
                 });
             });
 
-            if (hasValidationErrors) {
-                alert("Notice: Some items contain validation errors (e.g., duplicate options or invalid answer index). Please review them before exporting.");
+            const aikenText = aikenItems.join('\n\n');
+            if (!aikenText) {
+                alert("No valid questions were available to copy in Aiken format.");
+                return;
             }
 
-            navigator.clipboard.writeText(aikenText.trim());
-            alert("Copied to clipboard in Aiken Format!");
+            let copied = false;
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    await navigator.clipboard.writeText(aikenText);
+                    copied = true;
+                }
+            } catch (error) {
+                console.warn('Clipboard API copy failed; trying the browser fallback.', error);
+            }
+
+            if (!copied) {
+                const textarea = document.createElement('textarea');
+                textarea.value = aikenText;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                try {
+                    copied = document.execCommand('copy');
+                } catch (error) {
+                    console.warn('Browser clipboard fallback failed.', error);
+                }
+                textarea.remove();
+            }
+
+            if (copied) {
+                alert('Copied to clipboard in Aiken Format!' +
+                    (hasValidationErrors ? ' Some invalid items were skipped.' : ''));
+            } else {
+                alert('Could not access the clipboard. Please check browser clipboard permissions and try again.');
+            }
         }
 
         async function handleAgenticAssessmentGeneration() {

@@ -88,7 +88,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.9');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.4.10');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -203,7 +203,18 @@ async function main() {
             const styles = getComputedStyle(element);
             return [styles.color, styles.backgroundColor];
         })()`), ['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
-        console.log('PASS: repair progress, saved question targeting, and black-and-white exam output.');
+        await evaluate(`(async () => {
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async text => { window.smokeCopiedAiken = text; } }
+            });
+            await copyToClipboard();
+        })()`);
+        const copiedAiken = await evaluate('smokeCopiedAiken');
+        assert.ok(copiedAiken.includes('A brief classroom context. Original 0\nA. First\nB. Second\nC. Third\nD. Fourth\nANSWER: A'));
+        assert.deepEqual(await evaluate('smokeAlerts'), ['Copied to clipboard in Aiken Format!']);
+        assert.deepEqual(pageErrors, []);
+        console.log('PASS: repair progress, black-and-white exam output, and Aiken copying with stimulus and stem.');
     } finally {
         if (socket) socket.close();
         browser.kill();

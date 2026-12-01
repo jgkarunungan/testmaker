@@ -147,13 +147,16 @@ const AIReviewer = {
         if (checked) this.selectedRegenerationItemIds.add(slotId);
         else this.selectedRegenerationItemIds.delete(slotId);
         const count = this.selectedRegenerationItemIds.size;
-        const button = document.getElementById('regenerate-selected-btn');
-        const countLabel = document.getElementById('regenerate-selected-count');
-        if (button) {
+        ['regenerate-selected-btn', 'exam-regenerate-selected-btn'].forEach(id => {
+            const button = document.getElementById(id);
+            if (!button) return;
             button.disabled = count === 0;
             button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' + count + ')';
-        }
-        if (countLabel) countLabel.textContent = count + ' selected';
+        });
+        ['regenerate-selected-count', 'exam-regenerate-selected-count'].forEach(id => {
+            const countLabel = document.getElementById(id);
+            if (countLabel) countLabel.textContent = count + ' selected';
+        });
     },
 
     /**
@@ -1141,7 +1144,7 @@ ${JSON.stringify(stageBBatch, null, 2)}
                     '<p class="text-xs text-slate-300 mt-0.5">Select any questions that feel off. Selected replacements are generated in batches and reviewed; the original stays if a replacement fails.</p>' +
                     '<p id="manual-regeneration-progress" class="text-[11px] text-indigo-200 mt-1" aria-live="polite"></p></div>' +
                     '<div class="flex items-center gap-3"><span id="regenerate-selected-count" class="text-xs text-indigo-200">0 selected</span>' +
-                    '<button id="regenerate-selected-btn" onclick="handleRegenerateSelectedQuestions()" disabled class="disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-2">' +
+                    '<button id="regenerate-selected-btn" onclick="handleRegenerateSelectedQuestions(\'regenerate-selected-btn\')" disabled class="disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-2">' +
                     '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (0)</button></div></div>';
             })()}
 

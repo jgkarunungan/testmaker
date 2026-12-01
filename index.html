@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.3 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.4 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.3"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.3"></script>
-    <script src="assets/ai-core.js?v=1.5.3"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.3"></script>
-    <script src="assets/app-session.js?v=1.5.3"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.3"></script>
-    <script src="assets/app-state.js?v=1.5.3"></script>
-    <script src="assets/app-ui.js?v=1.5.3"></script>
-    <script src="assets/firebase-sync.js?v=1.5.3"></script>
+    <script src="assets/app-logic.js?v=1.5.4"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.4"></script>
+    <script src="assets/ai-core.js?v=1.5.4"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.4"></script>
+    <script src="assets/app-session.js?v=1.5.4"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.4"></script>
+    <script src="assets/app-state.js?v=1.5.4"></script>
+    <script src="assets/app-ui.js?v=1.5.4"></script>
+    <script src="assets/firebase-sync.js?v=1.5.4"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.3</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.4</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.3</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.4</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.3';
+        const APP_VERSION = 'v1.5.4';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3463,6 +3463,30 @@
             `;
             container.appendChild(statusBanner);
 
+            const selectableQuestionCount = results.reduce((count, result) =>
+                count + getQuestionsArray(result).filter(question => !!question.slotId).length, 0);
+            if (selectableQuestionCount > 0) {
+                const regenerationBanner = document.createElement('div');
+                regenerationBanner.className = 'mb-6 p-4 rounded-2xl border border-indigo-500/40 bg-indigo-900/20 flex flex-wrap items-center gap-3';
+                regenerationBanner.innerHTML = '<span class="text-xs text-slate-200">Check questions below, then regenerate them together.</span>' +
+                    '<span id="exam-regenerate-selected-count" class="text-xs text-indigo-200">' +
+                    (AIReviewer.selectedRegenerationItemIds?.size || 0) + ' selected</span>';
+                const regenerateButton = document.createElement('button');
+                regenerateButton.id = 'exam-regenerate-selected-btn';
+                regenerateButton.disabled = !(AIReviewer.selectedRegenerationItemIds?.size);
+                regenerateButton.className = 'disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow';
+                regenerateButton.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' +
+                    (AIReviewer.selectedRegenerationItemIds?.size || 0) + ')';
+                regenerateButton.addEventListener('click', () => handleRegenerateSelectedQuestions(regenerateButton.id));
+                regenerationBanner.appendChild(regenerateButton);
+                const regenerationProgress = document.createElement('span');
+                regenerationProgress.id = 'exam-regeneration-progress';
+                regenerationProgress.className = 'text-[11px] text-indigo-200';
+                regenerationProgress.setAttribute('aria-live', 'polite');
+                regenerationBanner.appendChild(regenerationProgress);
+                container.appendChild(regenerationBanner);
+            }
+
             let globalCounter = 1;
 
             // Collect all questions across assessment for cross-question quality checks
@@ -3581,6 +3605,19 @@
                             </button>
                         </div>
                     `;
+                    if (q.slotId) {
+                        const selectionLabel = document.createElement('label');
+                        selectionLabel.className = 'flex items-center gap-2 text-xs text-indigo-200 cursor-pointer mb-3';
+                        const selectionCheckbox = document.createElement('input');
+                        selectionCheckbox.type = 'checkbox';
+                        selectionCheckbox.value = q.slotId;
+                        selectionCheckbox.checked = !!AIReviewer.selectedRegenerationItemIds?.has(q.slotId);
+                        selectionCheckbox.className = 'rounded border-indigo-500 bg-slate-900 text-indigo-500';
+                        selectionCheckbox.addEventListener('change', () =>
+                            AIReviewer.updateRegenerationSelection(q.slotId, selectionCheckbox.checked));
+                        selectionLabel.append(selectionCheckbox, document.createTextNode('Regenerate this question'));
+                        card.prepend(selectionLabel);
+                    }
                     section.appendChild(card);
                 });
                 container.appendChild(section);
@@ -3789,36 +3826,39 @@
             return reports;
         }
 
-        async function handleRegenerateSelectedQuestions() {
+        async function handleRegenerateSelectedQuestions(buttonId = 'exam-regenerate-selected-btn') {
             const selectedSlotIds = Array.from(AIReviewer.selectedRegenerationItemIds || []);
             if (selectedSlotIds.length === 0) {
                 alert("Select at least one question to regenerate.");
                 return;
             }
-            await handleRepairDefectiveQuestions(selectedSlotIds);
+            await handleRepairDefectiveQuestions(selectedSlotIds, buttonId);
         }
 
-        async function handleRepairDefectiveQuestions(selectedSlotIds = null) {
+        async function handleRepairDefectiveQuestions(selectedSlotIds = null, selectedButtonId = null) {
             const isUserSelectedRegeneration = Array.isArray(selectedSlotIds);
-            const report = AIReviewer.currentReport;
-            if (!report || !report.itemReports) {
+            const currentReport = AIReviewer.currentReport;
+            const hasCurrentQualityReport = !!(currentReport && Array.isArray(currentReport.itemReports) &&
+                currentReport.contentFingerprint === generateContentFingerprint(lastGeneratedResults));
+            const report = hasCurrentQualityReport ? currentReport : { itemReports: [] };
+            if (!isUserSelectedRegeneration && !hasCurrentQualityReport) {
                 alert("Please run Quality Review first to identify defective items.");
                 return;
             }
 
-            const session = AppSession.activeSession || AppReviewSession.activeSession;
-            if (!session) {
-                alert("No active session found for targeted regeneration.");
+            const session = AppSession.activeSession || AppSession.loadSavedSession();
+            if (!session || !Array.isArray(session.blueprintSlots)) {
+                alert("This exam is not linked to an active generation blueprint, so its questions cannot be batch-regenerated.");
                 return;
             }
 
-            const repairBtn = document.getElementById(isUserSelectedRegeneration ? 'regenerate-selected-btn' : 'repair-defective-btn');
+            const repairBtn = document.getElementById(selectedButtonId || (isUserSelectedRegeneration ? 'exam-regenerate-selected-btn' : 'repair-defective-btn'));
             if (repairBtn) {
                 repairBtn.disabled = true;
                 repairBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Generating and reviewing selected items...';
             }
 
-            const statusMsg = document.getElementById('review-progress-text') || document.getElementById('manual-regeneration-progress') || document.getElementById('dash-status-message');
+            const statusMsg = document.getElementById('review-progress-text') || document.getElementById('manual-regeneration-progress') || document.getElementById('exam-regeneration-progress') || document.getElementById('dash-status-message');
 
             try {
                 // Automatic repair can correct a verified answer key. Manual regeneration respects only the user's selection.
@@ -3829,12 +3869,22 @@
                 if (statusMsg) statusMsg.innerText = isUserSelectedRegeneration
                     ? "Preparing selected questions for regeneration..."
                     : "Identifying defective slots needing replacement...";
+                const currentQuestionsBySlot = new Map();
+                lastGeneratedResults.forEach(result => getQuestionsArray(result).forEach(question => {
+                    if (question.slotId) currentQuestionsBySlot.set(question.slotId, question);
+                }));
                 const pendingSlots = isUserSelectedRegeneration
-                    ? selectedSlotIds.map(slotId => session.blueprintSlots.find(slot =>
-                        slot.slotId === slotId && ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status) && slot.acceptedQuestion))
+                    ? selectedSlotIds.map(slotId => {
+                        const slot = session.blueprintSlots.find(item =>
+                            item.slotId === slotId && ['ACCEPTED', 'TEACHER_REVIEW'].includes(item.status) && item.acceptedQuestion);
+                        const displayedQuestion = currentQuestionsBySlot.get(slotId);
+                        if (!slot || !displayedQuestion ||
+                            AppLogic.getItemStem(slot.acceptedQuestion) !== AppLogic.getItemStem(displayedQuestion)) return null;
+                        return slot;
+                    })
                     : AppSession.getPendingReplacementSlots(session, report.itemReports);
                 if (isUserSelectedRegeneration && pendingSlots.some(slot => !slot)) {
-                    throw new Error("One or more selected questions no longer match an accepted blueprint slot. Re-run the quality review, then select them again.");
+                    throw new Error("One or more selected questions no longer match the active exam blueprint. Reopen the current generated exam and select them again.");
                 }
 
                 if (pendingSlots.length === 0) {
@@ -4017,28 +4067,31 @@
                 // Stage F: Final Assembly and In-Memory Report Refresh (ZERO API CALLS DISPATCHED!)
                 if (statusMsg) statusMsg.innerText = "Finalizing assessment assembly...";
                 lastGeneratedResults = AppSession.finalizeAssessmentAssembly(session);
+                if (isUserSelectedRegeneration) AIReviewer.selectedRegenerationItemIds.clear();
                 renderAssessmentResults(lastGeneratedResults);
 
-                // Recalculate Report Summary Counts in Memory
-                const repItems = report.itemReports || [];
-                report.summary = {
-                    totalItems: repItems.length,
-                    keepCount: repItems.filter(i => ['PASS', 'KEEP'].includes(i.decision || i.finalStatus)).length,
-                    improveCount: repItems.filter(i => (i.decision || i.finalStatus) === 'IMPROVE').length,
-                    replaceCount: repItems.filter(i => (i.decision || i.finalStatus) === 'REPLACE').length,
-                    teacherReviewCount: repItems.filter(i => (i.decision || i.finalStatus) === 'TEACHER_REVIEW' || i.slotStatus === 'TEACHER_REVIEW').length,
-                    unreviewedCount: repItems.filter(i => (i.decision || i.finalStatus) === 'UNASSESSED').length,
-                    discrepancyCount: repItems.filter(i => i.answerKeyDiscrepancy || i.answerAgreement === false).length
-                };
-                report.contentFingerprint = generateContentFingerprint(lastGeneratedResults);
+                if (hasCurrentQualityReport) {
+                    // Recalculate the current review summary without dispatching additional API requests.
+                    const repItems = report.itemReports || [];
+                    report.summary = {
+                        totalItems: repItems.length,
+                        keepCount: repItems.filter(i => ['PASS', 'KEEP'].includes(i.decision || i.finalStatus)).length,
+                        improveCount: repItems.filter(i => (i.decision || i.finalStatus) === 'IMPROVE').length,
+                        replaceCount: repItems.filter(i => (i.decision || i.finalStatus) === 'REPLACE').length,
+                        teacherReviewCount: repItems.filter(i => (i.decision || i.finalStatus) === 'TEACHER_REVIEW' || i.slotStatus === 'TEACHER_REVIEW').length,
+                        unreviewedCount: repItems.filter(i => (i.decision || i.finalStatus) === 'UNASSESSED').length,
+                        discrepancyCount: repItems.filter(i => i.answerKeyDiscrepancy || i.answerAgreement === false).length
+                    };
+                    report.contentFingerprint = generateContentFingerprint(lastGeneratedResults);
+                    AIReviewer.currentReport = report;
 
-                AIReviewer.currentReport = report;
-
-                // Render refreshed report locally without dispatching any API requests
-                const reportContainer = document.getElementById('quality-review-container');
-                if (reportContainer) {
-                    AIReviewer.renderReviewReportUI(reportContainer, report, false);
-                    reportContainer.scrollIntoView({ behavior: 'smooth' });
+                    const reportContainer = document.getElementById('quality-review-container');
+                    if (reportContainer) {
+                        AIReviewer.renderReviewReportUI(reportContainer, report, false);
+                        reportContainer.scrollIntoView({ behavior: 'smooth' });
+                    }
+                } else {
+                    AIReviewer.currentReport = null;
                 }
 
             } catch (err) {

@@ -24,13 +24,13 @@ const AppLogic = {
         if (this.bloomLevels.includes(explicit)) return explicit;
         const title = (comp.title || '').trim().toLowerCase();
         const rules = [
-            ['Evaluating', /^(evaluate|assess|critique|justify|judge|defend|suriin at tasahin|natataya|napangangatwiranan)\b/],
-            ['Analyzing', /^(analy[sz]e|differentiate|distinguish|compare|contrast|examine|nasusuri|naihahambing|napaghahambing)\b/],
-            ['Applying', /^(apply|solve|demonstrate|use|perform|implement|compute|calculate|nailalapat|nagagamit|naisasagawa)\b/],
-            ['Understanding', /^(explain|describe|interpret|summari[sz]e|classify|understand|realize|recognize|naipaliliwanag|naipapaliwanag|nailalarawan|nauunawaan)\b/],
-            ['Remembering', /^(identify|list|name|recall|state|define|enumerate|natutukoy|naitatala|nabibigyang.kahulugan)\b/]
+            ['Evaluating', /^(evaluate|assess|critique|justify|judge|defend|suriin at tasahin|natataya|napangangatwiranan|naipagtatanggol|nahuhusgahan|nakapagpapasya|nabibigyang[- ]katwiran)\b/],
+            ['Analyzing', /^(analy[sz]e|differentiate|distinguish|compare|contrast|examine|nasusuri|naihahambing|napaghahambing|naipaghahambing)\b/],
+            ['Applying', /^(apply|solve|demonstrate|use|perform|implement|compute|calculate|nailalapat|naiaangkop|nagagamit|naisasagawa|naipamamalas)\b/],
+            ['Understanding', /^(explain|describe|interpret|summari[sz]e|classify|understand|realize|recognize|naipaliliwanag|naipapaliwanag|nailalarawan|nauunawaan|naikakategorya)\b/],
+            ['Remembering', /^(identify|list|name|recall|state|define|enumerate|natutukoy|naibibigay|naitatala|naisasalaysay|naaalala|nabibigyang.kahulugan)\b/]
         ];
-        return rules.find(([, pattern]) => pattern.test(title))?.[0] || 'Evaluating';
+        return rules.find(([, pattern]) => pattern.test(title))?.[0] || 'Understanding';
     },
 
     validateBlueprintQuestion(question, slot) {
@@ -192,40 +192,38 @@ const AppLogic = {
     },
 
     /**
-     * Calculates cognitive level item distribution (LOTS, Analyzing, Evaluating)
-     * using the Largest Remainder Method based on Category A/B policies.
-     * @param {number} itemCount Total question count for competency
-     * @param {string} category 'A' (Standard) or 'B' (Leniency)
-     * @returns {Object} { lots, analyzing, evaluating } where sum === itemCount
+     * Calculates the category cognitive mix for one competency using deterministic
+     * largest-remainder rounding. If the competency ceiling excludes a higher band,
+     * its weight is redistributed proportionally across the permitted bands.
+     * @param {number} itemCount Number of items allocated to this competency
+     * @param {string} category 'A' (60/30/10) or 'B' (70/20/10)
+     * @param {string} ceiling Highest permitted Bloom level for this competency
+     * @returns {Object} { lots, analyzing, evaluating } summing to itemCount
      */
-    calculateCognitiveDistribution(itemCount, category) {
+    calculateCognitiveDistribution(itemCount, category, ceiling = 'Evaluating') {
         const N = Math.max(0, parseInt(itemCount, 10) || 0);
         if (N === 0) return { lots: 0, analyzing: 0, evaluating: 0 };
 
-        const weights = (category === 'B')
-            ? { lots: 0.70, analyzing: 0.20, evaluating: 0.10 }
-            : { lots: 0.60, analyzing: 0.30, evaluating: 0.10 };
-
-        const keys = ['lots', 'analyzing', 'evaluating'];
-        const raw = keys.map(k => weights[k] * N);
-        const floors = raw.map(r => Math.floor(r));
-        const remainders = raw.map((r, i) => r - floors[i]);
-
-        let sum = floors.reduce((s, v) => s + v, 0);
-        let unallocated = N - sum;
-
-        const ranked = [0, 1, 2].sort((a, b) => {
-            if (Math.abs(remainders[b] - remainders[a]) > 1e-9) {
-                return remainders[b] - remainders[a];
+        const weights = category === 'B'
+            ? [0.70, 0.20, 0.10]
+            : [0.60, 0.30, 0.10];
+        const ceilingIndex = this.bloomLevels.indexOf(ceiling);
+        const permitted = [true, ceilingIndex >= this.bloomLevels.indexOf('Analyzing'),
+            ceilingIndex >= this.bloomLevels.indexOf('Evaluating')];
+        const permittedWeight = weights.reduce((sum, weight, index) => sum + (permitted[index] ? weight : 0), 0);
+        const raw = weights.map((weight, index) => permitted[index] ? (weight / permittedWeight) * N : 0);
+        const counts = raw.map(value => Math.floor(value));
+        const remainders = raw.map((value, index) => permitted[index] ? value - counts[index] : -1);
+        let remaining = N - counts.reduce((sum, count) => sum + count, 0);
+        const ranked = [0, 1, 2].sort((a, b) => remainders[b] - remainders[a] || a - b);
+        for (const index of ranked) {
+            if (remaining <= 0) break;
+            if (permitted[index]) {
+                counts[index]++;
+                remaining--;
             }
-            return a - b;
-        });
-
-        for (let k = 0; k < unallocated; k++) {
-            floors[ranked[k]] += 1;
         }
-
-        return { lots: floors[0], analyzing: floors[1], evaluating: floors[2] };
+        return { lots: counts[0], analyzing: counts[1], evaluating: counts[2] };
     },
 
     generateTOSCSV(results, subjectName, category) {

@@ -257,7 +257,10 @@ const AgenticCoordinator = {
 
         const acceptedSummary = appSess.blueprintSlots
             .filter(s => s.status === 'ACCEPTED' && s.acceptedQuestion)
-            .map(s => AppLogic.getItemStem(s.acceptedQuestion));
+            .map(s => ({
+                competency: s.competencyTitle,
+                stem: AppLogic.getItemStem(s.acceptedQuestion)
+            }));
 
         const inputs = {
             apiKey: session.apiKey,

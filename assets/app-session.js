@@ -19,9 +19,9 @@ const AppSession = {
         const counts = tosResult.counts;
         const levels = AppLogic.bloomLevels;
         const ceilings = targetCompetencies.map(comp => levels.indexOf(AppLogic.getCompetencyCeiling(comp)));
-        const distribution = AppLogic.calculateCognitiveDistribution(totalExamItems, category);
         const allocations = counts.map(() => []);
-        const remaining = [...counts];
+        const distributions = counts.map((count, index) =>
+            AppLogic.calculateCognitiveDistribution(count, category, levels[ceilings[index]]));
         const explicit = targetCompetencies.map((comp, index) =>
             comp.bloomAllocations || explicitBloomAllocations?.[index]);
 
@@ -36,36 +36,23 @@ const AppSession = {
                     allocations[index].push(...Array(count).fill(level));
                 }
                 if (allocations[index].length !== counts[index]) throw new Error('Bloom allocations must match the competency item count.');
+                const target = distributions[index];
+                if (allocations[index].filter(level => levels.indexOf(level) < 3).length !== target.lots ||
+                    allocations[index].filter(level => level === 'Analyzing').length !== target.analyzing ||
+                    allocations[index].filter(level => level === 'Evaluating').length !== target.evaluating) {
+                    throw new Error(`Explicit Bloom allocations do not match the per-competency Category ${category} target or cognitive ceiling for "${targetCompetencies[index].title}".`);
+                }
             });
-            const all = allocations.flat();
-            if (all.filter(level => levels.indexOf(level) < 3).length !== distribution.lots ||
-                all.filter(level => level === 'Analyzing').length !== distribution.analyzing ||
-                all.filter(level => level === 'Evaluating').length !== distribution.evaluating) {
-                throw new Error('Explicit Bloom allocations do not match the selected A/B distribution.');
-            }
         } else {
-            // Reserve the most constrained levels first, distributing them across eligible
-            // competencies in proportion to their remaining item capacity.
-            for (const [level, required] of [['Evaluating', distribution.evaluating], ['Analyzing', distribution.analyzing]]) {
-                const eligible = remaining.map((capacity, index) => ({ capacity, index }))
-                    .filter(item => ceilings[item.index] >= levels.indexOf(level) && item.capacity > 0);
-                const capacity = eligible.reduce((sum, item) => sum + item.capacity, 0);
-                if (capacity < required) {
-                    throw new Error(`Cannot meet Category ${category}: ${required} ${level} items required, but competency ceilings allow ${capacity}. Adjust teaching hours, item count, coverage, or verified ceilings.`);
-                }
-                const shares = eligible.map(item => ({ ...item, raw: capacity ? required * item.capacity / capacity : 0 }));
-                shares.forEach(item => { item.count = Math.floor(item.raw); });
-                let extra = required - shares.reduce((sum, item) => sum + item.count, 0);
-                shares.sort((a, b) => (b.raw - b.count) - (a.raw - a.count) || a.index - b.index);
-                for (const item of shares) if (extra > 0 && item.count < item.capacity) { item.count++; extra--; }
-                for (const item of shares) {
-                    allocations[item.index].push(...Array(item.count).fill(level));
-                    remaining[item.index] -= item.count;
-                }
-            }
-            remaining.forEach((count, index) => {
+            // Build each competency independently so its A/B mix and increasing
+            // LOTS-to-HOTS order do not depend on the other competencies in the exam.
+            distributions.forEach((distribution, index) => {
                 const permittedLots = levels.slice(0, Math.min(2, ceilings[index]) + 1);
-                for (let i = 0; i < count; i++) allocations[index].push(permittedLots[i % permittedLots.length]);
+                for (let i = 0; i < distribution.lots; i++) {
+                    allocations[index].push(permittedLots[i % permittedLots.length]);
+                }
+                allocations[index].push(...Array(distribution.analyzing).fill('Analyzing'));
+                allocations[index].push(...Array(distribution.evaluating).fill('Evaluating'));
             });
         }
 

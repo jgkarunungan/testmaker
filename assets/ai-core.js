@@ -111,7 +111,7 @@ SYSTEM CONFIGURATION:
 ${JSON.stringify(systemPrompt, null, 2)}
 
 1. AUTHORITATIVE TARGET & INSTRUCTIONAL BOUNDARIES:
-   - SUBJECT: "${subject}"
+   - SUBJECT: "${subjectName}"
    - LEARNING COMPETENCY: "${competency}"
    - TEACHER'S AI GUIDANCE & NOTES (AUTHORITATIVE INSTRUCTIONAL SCOPE):
      <ai_guidance_and_notes>
@@ -202,7 +202,7 @@ ${JSON.stringify(systemPrompt, null, 2)}
            "Option D text"
          ],
          "answer_index": 0,
-         "cognitive_level": "Remembering",
+         "cognitive_level": "${targetSlots[0].plannedBloomLevel}",
          "rationale": {
            "correct_explanation": "Pedagogical justification explaining why the content of option index 0 is defensible and correct.",
            "distractor_explanations": {
@@ -351,6 +351,7 @@ RETURN ONLY THE UPDATED JSON OBJECT. NO MARKDOWN.`;
  */
 async function callGenerateMCQMicroBatch(inputs) {
     const { apiKey, subject, competency, notes, targetSlots, acceptedQuestionsSummary = [], category, systemPrompt, selectedModel, thinkingLevel, onThrottled } = inputs;
+    const subjectName = typeof subject === 'string' ? subject : (subject?.name || 'General Assessment');
 
     const formattedNotes = (notes && typeof notes === 'string' && notes.trim().length > 0)
         ? notes.trim()
@@ -361,15 +362,16 @@ async function callGenerateMCQMicroBatch(inputs) {
     ).join('\n');
 
     const previousSummaryText = (Array.isArray(acceptedQuestionsSummary) && acceptedQuestionsSummary.length > 0)
-        ? acceptedQuestionsSummary
-            .map((qText, idx) => {
-                const text = (typeof qText === 'string')
-                    ? qText
+        ? acceptedQuestionsSummary.slice(-12)
+            .map((qItem, idx) => {
+                const text = typeof qItem === 'string'
+                    ? qItem
                     : (typeof AppLogic !== 'undefined' && typeof AppLogic.getItemStem === 'function'
-                        ? AppLogic.getItemStem(qText)
-                        : (qText?.stem || qText?.question || ''));
+                        ? AppLogic.getItemStem(qItem)
+                        : (qItem?.stem || qItem?.question || ''));
+                const comp = typeof qItem === 'object' ? (qItem.competency || qItem.competencyTitle || '') : '';
                 return (typeof text === 'string' && text.trim().length > 0)
-                    ? `- Previously Accepted Item ${idx + 1}: "${text.trim().substring(0, 100)}..."`
+                    ? `- ${comp ? `[${comp}] ` : ''}${text.trim().substring(0, 110)}`
                     : null;
             })
             .filter(Boolean)
@@ -377,14 +379,14 @@ async function callGenerateMCQMicroBatch(inputs) {
         : "[No previous items in this session yet]";
 
     const prompt = `
-Act as a Master Assessment Designer and Subject Matter Specialist in ${subject}.
+Act as a Master Assessment Designer and Subject Matter Specialist in ${subjectName}.
 Target Audience: Category ${category} Senior High School Students.
 
 SYSTEM CONFIGURATION:
 ${JSON.stringify(systemPrompt, null, 2)}
 
 1. AUTHORITATIVE TARGET & INSTRUCTIONAL BOUNDARIES:
-   - SUBJECT: "${subject}"
+   - SUBJECT: "${subjectName}"
    - LEARNING COMPETENCY: "${competency}"
    - TEACHER'S AI GUIDANCE & NOTES (AUTHORITATIVE INSTRUCTIONAL SCOPE):
      <ai_guidance_and_notes>
@@ -394,19 +396,18 @@ ${JSON.stringify(systemPrompt, null, 2)}
 2. MICRO-BATCH TARGET SLOTS (Generate EXACTLY ${targetSlots.length} items):
    ${slotTargetsFormatted}
 
-3. PREVENT QUESTION REPETITION & DUPLICATE SCENARIOS:
-   Avoid creating scenarios or question stems similar to these previously accepted items:
+3. COVERAGE AND VARIETY:
+   Avoid repeating the same fact, subtopic, scenario, or reasoning pattern used by these recent accepted items. Choose a different taught detail where possible:
    ${previousSummaryText}
+   Keep each item focused on one assessable idea. Do not add a generic introduction such as "Batay sa aralin", "Ayon sa aralin", or "Sa pag-aaral" unless it provides needed information.
 
-4. MANDATORY THREE-PART ITEM STRUCTURE & DISTRACTOR RULES:
-   - Every item MUST have a separate "stimulus" and "stem" field. Never combine them into one field.
-   - "stimulus": A concise educational context relevant to the competency, without revealing the answer. Use only as much context as the assigned cognitive operation needs; a brief factual setup is appropriate for Remembering.
-   - "stem": A direct question or task based on the stimulus, written to require the exact Bloom level assigned to this slot. Do not add extra steps, concepts, or reading burden that the slot does not require.
-   - Generate the stimulus first, then the stem, then exactly four answer options. The stem must make sense with its stimulus.
-   - THREE CREDIBLE MISCONCEPTION DISTRACTORS: represent realistic student misunderstandings (e.g., confusing related concepts, reversing cause/effect, applying rules to wrong contexts, overgeneralizing).
-   - NO ABSURD DISTRACTORS & NO EXTREME ABSOLUTES: forbid joke choices or artificial "always/never/completely" giveaways.
-   - All 4 options must be comparable in word count, detail, and grammatical structure.
-   - Strictly forbid "All/None of the above" or combined choices.
+4. ITEM, STEM, AND DISTRACTOR QUALITY:
+   - Return a concise "stimulus" followed by a direct "stem". Use only the context needed to assess the assigned thinking operation; simple recall can use a very short setup. The stimulus must not reveal the answer.
+   - Write the stem as a natural, specific question about the stimulus. Avoid filler, repeated lesson references, unnecessary clauses, and multiple tasks in one question.
+   - Follow the Bloom level already assigned to each slot. LOTS items should be direct when appropriate. For Analyzing, ask students to compare or interpret evidence or relationships. For Evaluating, ask for a judgment using clear criteria or evidence stated in the taught material. Do not raise difficulty by adding untaught facts or extra reading.
+   - Provide exactly four options and one defensible correct answer. Make distractors plausible for a student who partly understands the topic: use nearby concepts, a likely cause/effect reversal, or a reasonable misapplication grounded in the supplied notes.
+   - Keep options parallel in grammar, specificity, and approximate length. Do not make the correct option noticeably longer, more detailed, or more principled-sounding. Avoid absurd, unrelated, giveaway, "all/none", or combined choices.
+   - Keep the correct answer's position varied across items; use the required answer_index field.
 
 5. REQUIRED JSON OUTPUT SCHEMA:
    Return ONLY a valid JSON object matching this schema (NO MARKDOWN, NO COMMENTS):
@@ -422,7 +423,7 @@ ${JSON.stringify(systemPrompt, null, 2)}
            "Option D text"
          ],
          "answer_index": 0,
-         "cognitive_level": "Remembering",
+         "cognitive_level": "${targetSlots[0].plannedBloomLevel}",
          "rationale": {
            "correct_explanation": "Pedagogical justification explaining why the content of answer_index is defensible and correct.",
            "distractor_explanations": {
@@ -485,15 +486,16 @@ async function callGenerateMCQByBloomGroup(inputs) {
     ).join('\n');
 
     const previousSummaryText = (Array.isArray(acceptedQuestionsSummary) && acceptedQuestionsSummary.length > 0)
-        ? acceptedQuestionsSummary
-            .map((qText, idx) => {
-                const text = (typeof qText === 'string')
-                    ? qText
+        ? acceptedQuestionsSummary.slice(-12)
+            .map((qItem, idx) => {
+                const text = typeof qItem === 'string'
+                    ? qItem
                     : (typeof AppLogic !== 'undefined' && typeof AppLogic.getItemStem === 'function'
-                        ? AppLogic.getItemStem(qText)
-                        : (qText?.stem || qText?.question || ''));
+                        ? AppLogic.getItemStem(qItem)
+                        : (qItem?.stem || qItem?.question || ''));
+                const comp = typeof qItem === 'object' ? (qItem.competency || qItem.competencyTitle || '') : '';
                 return (typeof text === 'string' && text.trim().length > 0)
-                    ? `- Previously Accepted Item ${idx + 1}: "${text.trim().substring(0, 100)}..."`
+                    ? `- ${comp ? `[${comp}] ` : ''}${text.trim().substring(0, 110)}`
                     : null;
             })
             .filter(Boolean)
@@ -501,14 +503,14 @@ async function callGenerateMCQByBloomGroup(inputs) {
         : "[No previous items in this session yet]";
 
     const prompt = `
-Act as a Master Assessment Designer and Subject Matter Specialist in ${subject}.
+Act as a Master Assessment Designer and Subject Matter Specialist in ${subjectName}.
 Target Audience: Category ${category} Senior High School Students.
 
 SYSTEM CONFIGURATION:
 ${JSON.stringify(systemPrompt, null, 2)}
 
 1. AUTHORITATIVE TARGET & INSTRUCTIONAL BOUNDARIES:
-   - SUBJECT: "${subject}"
+   - SUBJECT: "${subjectName}"
    - LEARNING COMPETENCY: "${competency}"
    - TARGET BLOOM COGNITIVE LEVEL FOR THIS BATCH: "${targetBloomLevel}"
    - BLOOM OPERATIONAL DIRECTIVE: ${targetBloomInstruction}
@@ -520,9 +522,10 @@ ${JSON.stringify(systemPrompt, null, 2)}
 2. LEVEL-SPECIFIC TARGET SLOTS (Generate EXACTLY ${targetSlots.length} items for "${targetBloomLevel}"):
    ${slotsFormatted}
 
-3. PREVENT QUESTION REPETITION & DUPLICATE SCENARIOS:
-   Avoid creating scenarios or question stems similar to these previously accepted items:
+3. COVERAGE AND VARIETY:
+   Avoid repeating the same fact, subtopic, scenario, or reasoning pattern used by these recent accepted items. Choose a different taught detail where possible:
    ${previousSummaryText}
+   Keep each item focused on one assessable idea. Do not add a generic introduction such as "Batay sa aralin", "Ayon sa aralin", or "Sa pag-aaral" unless it provides needed information.
 
 4. MANDATORY THREE-PART STRUCTURE & DISTRACTOR MISCONCEPTION ENGINEERING:
    - CANONICAL THREE-PART ITEM STRUCTURE: Every question MUST have separate "stimulus" and "stem" fields.

@@ -128,6 +128,13 @@ const AppLogic = {
         }
 
         const C = targetCompetencies.length;
+        if (N < C) {
+            return {
+                isValid: false,
+                error: `At least ${C} items are required to include every selected competency. Increase Total Items to ${C} or more.`,
+                counts: []
+            };
+        }
 
         // Validate teaching hours strictly for missing, nonnumeric, or negative inputs
         for (let i = 0; i < C; i++) {
@@ -187,6 +194,25 @@ const AppLogic = {
         for (let k = 0; k < unallocated; k++) {
             floors[rankedIndices[k]] += 1;
         }
+
+        // Every selected competency must receive an item so the generated exam and TOS
+        // cannot silently omit a competency with a small weighted share.
+        const zeroAllocationIndices = floors
+            .map((count, index) => count === 0 ? index : -1)
+            .filter(index => index >= 0);
+        zeroAllocationIndices.forEach(index => {
+            floors[index] = 1;
+            const donorIndices = Array.from({ length: C }, (_, candidateIndex) => candidateIndex)
+                .filter(candidateIndex => candidateIndex !== index && floors[candidateIndex] > 1)
+                .sort((a, b) => {
+                    const overageA = floors[a] - rawAllocations[a];
+                    const overageB = floors[b] - rawAllocations[b];
+                    if (Math.abs(overageB - overageA) > 1e-9) return overageB - overageA;
+                    if (Math.abs(hoursList[b] - hoursList[a]) > 1e-9) return hoursList[b] - hoursList[a];
+                    return b - a;
+                });
+            floors[donorIndices[0]] -= 1;
+        });
 
         return { isValid: true, counts: floors, totalHours: totalHours };
     },

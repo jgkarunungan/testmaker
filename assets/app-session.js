@@ -421,6 +421,12 @@ const AppSession = {
         this.saveSession();
     },
 
+    getCompetencyGroupingKey(slot) {
+        if (Number.isInteger(slot.competencyIndex)) return `index:${slot.competencyIndex}`;
+        if (slot.competencyId !== undefined && slot.competencyId !== null) return `id:${slot.competencyId}`;
+        return `title:${slot.competencyTitle || ''}`;
+    },
+
     /**
      * Assembles final assessment combining PASS, WARNING, Key-Corrected, Replacements, and Escalated Teacher-Review slots.
      */
@@ -432,9 +438,13 @@ const AppSession = {
         const compMap = new Map();
 
         slots.forEach(slot => {
-            if (!compMap.has(slot.competencyTitle)) {
-                compMap.set(slot.competencyTitle, {
+            const groupKey = this.getCompetencyGroupingKey(slot);
+            if (!compMap.has(groupKey)) {
+                compMap.set(groupKey, {
                     competency: slot.competencyTitle,
+                    competencyId: slot.competencyId || null,
+                    competencyIndex: slot.competencyIndex,
+                    bank: slot.bank || null,
                     notes: slot.notes,
                     hours: slot.hours,
                     questions: []
@@ -450,7 +460,7 @@ const AppSession = {
             q.slotId = slot.slotId;
             q.slotStatus = slot.status;
             q.actionStatus = slot.actionStatus || slot.status;
-            compMap.get(slot.competencyTitle).questions.push(q);
+            compMap.get(groupKey).questions.push(q);
         });
 
         return Array.from(compMap.values());
@@ -468,22 +478,29 @@ const AppSession = {
             throw new Error(`Cannot assemble incomplete examination. ${pending.length} slots remain unfinished.`);
         }
 
-        // Group slots by competency title preserving original competency ordering
+        // Group slots by competency identity while preserving blueprint order.
         const compMap = new Map();
         slots.forEach(slot => {
-            if (!compMap.has(slot.competencyTitle)) {
-                compMap.set(slot.competencyTitle, {
+            const groupKey = this.getCompetencyGroupingKey(slot);
+            if (!compMap.has(groupKey)) {
+                compMap.set(groupKey, {
                     competency: slot.competencyTitle,
+                    competencyId: slot.competencyId || null,
+                    competencyIndex: slot.competencyIndex,
+                    bank: slot.bank || null,
                     notes: slot.notes,
                     hours: slot.hours,
                     questions: []
                 });
             }
-            compMap.get(slot.competencyTitle).questions.push(slot.acceptedQuestion);
+            compMap.get(groupKey).questions.push(slot.acceptedQuestion);
         });
 
         const results = Array.from(compMap.values()).map(compGroup => ({
             competency: compGroup.competency,
+            competencyId: compGroup.competencyId,
+            competencyIndex: compGroup.competencyIndex,
+            bank: compGroup.bank,
             notes: compGroup.notes,
             hours: compGroup.hours,
             questions: compGroup.questions,

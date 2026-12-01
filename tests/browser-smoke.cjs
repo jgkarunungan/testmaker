@@ -74,7 +74,9 @@ async function main() {
         await send('Runtime.enable');
         await send('Network.enable');
         await send('Network.setBlockedURLs', { urls: [
-            '*://cdn.tailwindcss.com/*', '*://cdnjs.cloudflare.com/*', '*://fonts.googleapis.com/*'
+            '*://cdn.tailwindcss.com/*', '*://cdnjs.cloudflare.com/*', '*://fonts.googleapis.com/*',
+            '*://www.gstatic.com/firebasejs/*', '*://identitytoolkit.googleapis.com/*',
+            '*://firestore.googleapis.com/*', '*://securetoken.googleapis.com/*'
         ] });
         const pageUrl = 'http://127.0.0.1:' + server.address().port + '/';
         async function reload() {
@@ -88,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.4.10');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.5.0');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`

@@ -3,16 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.4.10 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.0 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.4.10"></script>
-    <script src="assets/ai-scheduler.js?v=1.4.10"></script>
-    <script src="assets/ai-core.js?v=1.4.10"></script>
-    <script src="assets/ai-reviewer.js?v=1.4.10"></script>
-    <script src="assets/app-session.js?v=1.4.10"></script>
-    <script src="assets/agentic-coordinator.js?v=1.4.10"></script>
-    <script src="assets/app-state.js?v=1.4.10"></script>
-    <script src="assets/app-ui.js?v=1.4.10"></script>
+    <script src="assets/app-logic.js?v=1.5.0"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.0"></script>
+    <script src="assets/ai-core.js?v=1.5.0"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.0"></script>
+    <script src="assets/app-session.js?v=1.5.0"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.0"></script>
+    <script src="assets/app-state.js?v=1.5.0"></script>
+    <script src="assets/app-ui.js?v=1.5.0"></script>
+    <script src="assets/firebase-sync.js?v=1.5.0"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -109,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.4.10</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.0</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -274,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.4.10</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.0</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -284,6 +285,20 @@
             </div>
 
             <div class="space-y-4">
+                <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-3">
+                    <div>
+                        <span class="text-xs font-bold text-white block">Sync your work across devices</span>
+                        <p class="text-[11px] text-slate-400 mt-1">Sign in with the same Google account on each device. Subjects, competencies, settings, and exam history sync; Gemini API keys stay on this device. Google sign-in must be enabled for this Firebase project.</p>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span id="firebase-sync-status" class="text-xs text-slate-400">Loading Firebase…</span>
+                        <div class="flex gap-2 shrink-0">
+                            <button id="firebase-sign-in" onclick="FirebaseSync.signIn()" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg">Sign in with Google</button>
+                            <button id="firebase-sign-out" onclick="FirebaseSync.signOut()" class="hidden px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg">Sign out</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Gemini API Key</label>
@@ -1196,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.4.10';
+        const APP_VERSION = 'v1.5.0';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -1503,6 +1518,7 @@
                     console.warn('Storage verification check mismatch.');
                     return false;
                 }
+                if (typeof FirebaseSync !== 'undefined') FirebaseSync.scheduleSync();
                 return true;
             } catch (e) {
                 console.error('Failed to save to browser storage:', e);
@@ -4794,6 +4810,7 @@
         renderSubjects();
         renderHistory();
         switchView(state.currentView || 'dashboard');
+        if (window.FirebaseSync) FirebaseSync.init();
 
         // Sidebar Resizer Logic
         const resizer = document.getElementById('resizer');

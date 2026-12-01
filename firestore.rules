@@ -1,0 +1,69 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'schemaVersion', 'subjects', 'schoolYears', 'deletedSubjectIds',
+          'currentSchoolYearId', 'currentSubjectId', 'currentTerm', 'currentView',
+          'selectedModel', 'selectedReviewerModel', 'thinkingLevel',
+          'useFallback', 'systemPrompt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schemaVersion', 'subjects', 'schoolYears', 'deletedSubjectIds',
+          'currentSchoolYearId', 'currentSubjectId', 'currentTerm', 'currentView',
+          'selectedModel', 'selectedReviewerModel', 'thinkingLevel',
+          'useFallback', 'systemPrompt', 'updatedAt'
+        ]) &&
+        data.schemaVersion == 1 &&
+        data.subjects is list && data.subjects.size() <= 500 &&
+        data.schoolYears is list && data.schoolYears.size() <= 50 &&
+        data.deletedSubjectIds is list && data.deletedSubjectIds.size() <= 500 &&
+        data.currentSchoolYearId is string && data.currentSchoolYearId.size() <= 128 &&
+        data.currentSubjectId is string && data.currentSubjectId.size() <= 128 &&
+        data.currentTerm is string && data.currentTerm.size() <= 32 &&
+        data.currentView is string && data.currentView.size() <= 64 &&
+        data.selectedModel is string && data.selectedModel.size() <= 128 &&
+        data.selectedReviewerModel is string && data.selectedReviewerModel.size() <= 128 &&
+        data.thinkingLevel is string && data.thinkingLevel.size() <= 32 &&
+        data.useFallback is bool &&
+        data.systemPrompt is string && data.systemPrompt.size() <= 100000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHistory(data) {
+      return data.keys().hasAll(['id', 'subjectName', 'timestamp', 'category', 'data', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'subjectName', 'timestamp', 'category', 'data', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.subjectName is string && data.subjectName.size() <= 200 &&
+        data.timestamp is string && data.timestamp.size() <= 128 &&
+        data.category is string && data.category.size() <= 32 &&
+        data.data is list && data.data.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{uid}/workspace/{workspaceId} {
+      allow read: if isSignedInAs(uid) && workspaceId == 'main';
+      allow create, update: if isSignedInAs(uid) &&
+        workspaceId == 'main' &&
+        isValidWorkspace(request.resource.data);
+      allow delete: if isSignedInAs(uid) && workspaceId == 'main';
+    }
+
+    match /users/{uid}/history/{historyId} {
+      allow read: if isSignedInAs(uid);
+      allow create, update: if isSignedInAs(uid) &&
+        isValidHistory(request.resource.data);
+      allow delete: if isSignedInAs(uid);
+    }
+
+    // All other collections and paths remain inaccessible.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

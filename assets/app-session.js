@@ -204,12 +204,6 @@ const AppSession = {
         const schemaVal = AppLogic.validateQuestion(question);
         if (!schemaVal.isValid) return schemaVal;
 
-        // Duplicate Normalized Option Check
-        const normalizedOpts = question.options.map(o => (typeof o === 'string' ? o.trim().toLowerCase().replace(/[^\\w]/g, '') : ''));
-        if (new Set(normalizedOpts).size < 4) {
-            return { isValid: false, error: "Duplicate or near-identical option choices detected in item." };
-        }
-
         // 3. Authoritative Competency & Bloom Enforcement
         question.competencyIndex = slot.competencyIndex;
         question.competencyTitle = slot.competencyTitle;

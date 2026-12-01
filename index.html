@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.6 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.7 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.6"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.6"></script>
-    <script src="assets/ai-core.js?v=1.5.6"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.6"></script>
-    <script src="assets/app-session.js?v=1.5.6"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.6"></script>
-    <script src="assets/app-state.js?v=1.5.6"></script>
-    <script src="assets/app-ui.js?v=1.5.6"></script>
-    <script src="assets/firebase-sync.js?v=1.5.6"></script>
+    <script src="assets/app-logic.js?v=1.5.7"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.7"></script>
+    <script src="assets/ai-core.js?v=1.5.7"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.7"></script>
+    <script src="assets/app-session.js?v=1.5.7"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.7"></script>
+    <script src="assets/app-state.js?v=1.5.7"></script>
+    <script src="assets/app-ui.js?v=1.5.7"></script>
+    <script src="assets/firebase-sync.js?v=1.5.7"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.6</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.7</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.6</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.7</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.6';
+        const APP_VERSION = 'v1.5.7';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3419,7 +3419,7 @@
 
         function showResults(results) {
             const savedGenerationSession = AppSession.activeSession || AppSession.loadSavedSession();
-            results.forEach(result => {
+            results.forEach((result, resIdx) => {
                 const questions = getQuestionsArray(result);
                 const competencySlots = (savedGenerationSession?.blueprintSlots || []).filter(slot =>
                     slot.competencyTitle === result.competency && ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status));
@@ -3435,6 +3435,7 @@
                             AppLogic.getItemStem(slot.acceptedQuestion).trim() === questionStem);
                         if (matchingSlot) question.slotId = matchingSlot.slotId;
                     }
+                    if (!question.slotId) question.slotId = 'manual_q_' + resIdx + '_' + index;
                     if (question.slotId) matchedSlotIds.add(question.slotId);
                 });
             });
@@ -3863,7 +3864,190 @@
                 alert("Select at least one question to regenerate.");
                 return;
             }
-            await handleRepairDefectiveQuestions(selectedSlotIds, buttonId);
+
+            const session = AppSession.activeSession || AppSession.loadSavedSession();
+            const displayedQuestions = new Map();
+            lastGeneratedResults.forEach((result, resIdx) => getQuestionsArray(result).forEach((question, qIdx) => {
+                if (question.slotId) displayedQuestions.set(question.slotId, { question, resIdx, qIdx });
+            }));
+            const canUseBlueprint = !!(session && Array.isArray(session.blueprintSlots)) &&
+                selectedSlotIds.every(slotId => {
+                    const slot = session.blueprintSlots.find(item =>
+                        item.slotId === slotId && ['ACCEPTED', 'TEACHER_REVIEW'].includes(item.status) && item.acceptedQuestion);
+                    const displayed = displayedQuestions.get(slotId);
+                    return !!(slot && displayed &&
+                        AppLogic.getItemStem(slot.acceptedQuestion) === AppLogic.getItemStem(displayed.question));
+                });
+
+            if (canUseBlueprint) {
+                await handleRepairDefectiveQuestions(selectedSlotIds, buttonId);
+                return;
+            }
+            await handleRegenerateSelectedWithoutBlueprint(selectedSlotIds, buttonId);
+        }
+
+        async function handleRegenerateSelectedWithoutBlueprint(selectedSlotIds, buttonId) {
+            const sources = new Map();
+            lastGeneratedResults.forEach((result, resIdx) => {
+                getQuestionsArray(result).forEach((question, qIdx) => {
+                    if (question.slotId) sources.set(question.slotId, { result, questions: getQuestionsArray(result), question, resIdx, qIdx });
+                });
+            });
+            const bloomLevels = ['Remembering', 'Understanding', 'Applying', 'Analyzing', 'Evaluating'];
+            const targetSlots = selectedSlotIds.map((slotId, selectedIndex) => {
+                const source = sources.get(slotId);
+                if (!source) return null;
+                const questionLevel = bloomLevels.includes(source.question.cognitive_level)
+                    ? source.question.cognitive_level
+                    : 'Understanding';
+                const competencyTitle = source.result.competency || 'General Competency';
+                return {
+                    slotId,
+                    globalSlotIndex: selectedIndex,
+                    competencyIndex: source.resIdx,
+                    competencyTitle,
+                    notes: source.result.notes || '',
+                    hours: source.result.hours || 1,
+                    cognitiveCeiling: source.result.identified_competency_level || questionLevel,
+                    slotIndexInCompetency: source.qIdx,
+                    plannedBloomLevel: questionLevel,
+                    knowledgeTarget: 'Assess the concept represented by the selected existing question.',
+                    reasoningOperation: 'Use the selected question as the target level and competency reference.',
+                    status: 'ACCEPTED',
+                    acceptedQuestion: source.question,
+                    _source: source
+                };
+            });
+            if (targetSlots.some(slot => !slot)) {
+                alert("Could not locate one or more selected questions in this exam. Reopen the exam and select them again.");
+                return;
+            }
+
+            const button = document.getElementById(buttonId);
+            const progress = document.getElementById('exam-regeneration-progress') ||
+                document.getElementById('manual-regeneration-progress');
+            if (button) {
+                button.disabled = true;
+                button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Generating selected items...';
+            }
+            const matchingHistoryReference = (state.history || []).find(item => item.data === lastGeneratedResults);
+            const originalFingerprint = generateContentFingerprint(lastGeneratedResults);
+            const subject = state.subjects.find(item => item.id === state.currentSubjectId);
+            const subjectName = lastGeneratedResults[0]?.subjectName || subject?.name || 'General Assessment';
+            const category = lastGeneratedResults[0]?.category || 'A';
+            const acceptedQuestionsSummary = [];
+            lastGeneratedResults.forEach(result => getQuestionsArray(result).forEach(question => {
+                if (!selectedSlotIds.includes(question.slotId)) {
+                    acceptedQuestionsSummary.push({
+                        competency: result.competency || '',
+                        stem: AppLogic.getItemStem(question)
+                    });
+                }
+            }));
+            let generatedSlots = [];
+            let generatedQuestions = [];
+
+            try {
+                const levelGroups = new Map();
+                targetSlots.forEach(slot => {
+                    const key = slot.competencyTitle + '|' + slot.plannedBloomLevel;
+                    if (!levelGroups.has(key)) levelGroups.set(key, []);
+                    levelGroups.get(key).push(slot);
+                });
+                let systemPromptJson = { role: 'Master Assessment Designer' };
+                try { systemPromptJson = JSON.parse(state.systemPrompt.trim()); } catch (e) {}
+
+                for (const groupedSlots of levelGroups.values()) {
+                    for (let offset = 0; offset < groupedSlots.length; offset += 6) {
+                        const batchSlots = groupedSlots.slice(offset, offset + 6);
+                        if (progress) progress.innerText = 'Generating selected questions ' +
+                            (generatedSlots.length + 1) + '–' + (generatedSlots.length + batchSlots.length) +
+                            ' of ' + targetSlots.length + '...';
+                        const generated = await callGenerateMCQByBloomGroup({
+                            apiKey: state.apiKey,
+                            subject: subjectName,
+                            competency: batchSlots[0].competencyTitle,
+                            notes: batchSlots[0].notes,
+                            targetBloomLevel: batchSlots[0].plannedBloomLevel,
+                            targetSlots: batchSlots,
+                            acceptedQuestionsSummary,
+                            category,
+                            systemPrompt: systemPromptJson,
+                            selectedModel: state.selectedModel,
+                            thinkingLevel: 'low'
+                        });
+                        if (!generated?.success || !generated.text) continue;
+                        let cleanJson = generated.text.trim();
+                        const firstBrace = cleanJson.indexOf('{');
+                        const lastBrace = cleanJson.lastIndexOf('}');
+                        if (firstBrace === -1 || lastBrace === -1) continue;
+                        cleanJson = cleanJson.substring(firstBrace, lastBrace + 1);
+                        const parsed = AppLogic.parseAIJsonResponse(cleanJson);
+                        const validated = AppSession.validateBatchResponse(parsed, batchSlots);
+                        if (!validated.isValid) continue;
+                        validated.targetSlots.forEach((slot, index) => {
+                            const question = validated.questions[index];
+                            question.cognitive_level = slot.plannedBloomLevel;
+                            generatedSlots.push(slot);
+                            generatedQuestions.push(question);
+                        });
+                    }
+                }
+
+                let acceptedCount = 0;
+                if (generatedSlots.length > 0) {
+                    if (progress) progress.innerText = 'Blind-reviewing and checking explanations for ' +
+                        generatedSlots.length + ' selected replacement(s)...';
+                    const reports = await reviewTargetedReplacementCandidates(
+                        generatedSlots, generatedQuestions, state.apiKey, subjectName, category, state.selectedModel, progress);
+                    generatedSlots.forEach((slot, index) => {
+                        const report = reports.find(item => item.slotId === slot.slotId) || {};
+                        const accepted = report.decision === 'KEEP' &&
+                            report.answerKeyDiscrepancy !== true &&
+                            report.cognitiveLevelMismatch !== true &&
+                            report.rationaleContradiction !== true &&
+                            report.answerLeakage !== true &&
+                            report.instructionalCoverage !== false &&
+                            report.competencyAlignment !== false;
+                        if (!accepted) return;
+                        const source = slot._source;
+                        generatedQuestions[index].slotId = slot.slotId;
+                        source.questions[source.qIdx] = generatedQuestions[index];
+                        acceptedCount++;
+                    });
+                }
+
+                if (acceptedCount > 0) {
+                    const matchingHistory = matchingHistoryReference || (state.history || []).find(item =>
+                        item.data && generateContentFingerprint(item.data) === originalFingerprint);
+                    if (matchingHistory) {
+                        matchingHistory.data = JSON.parse(JSON.stringify(lastGeneratedResults));
+                        saveToLocalStorage();
+                        renderHistory();
+                    } else {
+                        addToHistory(lastGeneratedResults, category, subjectName);
+                    }
+                    AIReviewer.selectedRegenerationItemIds.clear();
+                    showResults(lastGeneratedResults);
+                }
+
+                const missedCount = targetSlots.length - generatedSlots.length;
+                const rejectedCount = generatedSlots.length - acceptedCount;
+                alert('Selected regeneration finished: ' + acceptedCount + ' replacement(s) accepted; ' +
+                    rejectedCount + ' did not pass review; ' + missedCount +
+                    ' had no valid generated candidate. Original questions were kept for all unaccepted replacements.');
+            } catch (error) {
+                console.error('Selected regeneration error:', error);
+                alert('Selected regeneration failed: ' + error.message);
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' +
+                        (AIReviewer.selectedRegenerationItemIds?.size || 0) + ')';
+                    button.disabled = !(AIReviewer.selectedRegenerationItemIds?.size);
+                }
+                if (progress) progress.innerText = '';
+            }
         }
 
         async function handleRepairDefectiveQuestions(selectedSlotIds = null, selectedButtonId = null) {

@@ -466,6 +466,7 @@ ${JSON.stringify(systemPrompt, null, 2)}
  */
 async function callGenerateMCQByBloomGroup(inputs) {
     const { apiKey, subject, competency, notes, targetBloomLevel, targetSlots, acceptedQuestionsSummary = [], category, systemPrompt, selectedModel, thinkingLevel, onThrottled } = inputs;
+    const subjectName = typeof subject === 'string' ? subject : (subject?.name || 'General Assessment');
 
     const formattedNotes = (notes && typeof notes === 'string' && notes.trim().length > 0)
         ? notes.trim()
@@ -531,6 +532,8 @@ ${JSON.stringify(systemPrompt, null, 2)}
    - CANONICAL THREE-PART ITEM STRUCTURE: Every question MUST have separate "stimulus" and "stem" fields.
      * "stimulus": A concise context relevant to the competency. Keep it brief for Remembering and Understanding; use a scenario only when the assigned operation needs one.
      * "stem": A direct question or task that measures the assigned cognitive operation. Do NOT repeat the stimulus or add unnecessary steps or reading burden.
+   - For every item, start with useful context or evidence itself; never use lesson-meta openings such as "Sa aralin ukol sa", "Sa buod ng aralin", "Batay sa aralin", or "Ayon sa tinalakay".
+   - Keep the stimulus concise and make the stem depend on its information. Before returning the batch, check each item's stimulus, stem, four options, answer, Bloom level, competency, and ceiling.
    - Construct exactly 3 distractors for each question from realistic, subject-specific student misconceptions:
      * Confusing two related taught concepts.
      * Reversing cause and effect relationships.

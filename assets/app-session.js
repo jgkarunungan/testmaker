@@ -341,6 +341,55 @@ const AppSession = {
     },
 
     /**
+     * Commits user-selected regenerations only when the candidate passes the existing review.
+     * Rejected candidates are recorded while the original accepted question remains active.
+     */
+    commitUserSelectedRegenerationBatch(targetSlots, replacementQuestions, reviewerReports = []) {
+        if (!this.activeSession) return [];
+        const acceptedSlotIds = [];
+
+        targetSlots.forEach((slot, idx) => {
+            const newQuestion = replacementQuestions[idx];
+            const sessionSlot = this.activeSession.blueprintSlots.find(item => item.slotId === slot.slotId);
+            if (!sessionSlot || !newQuestion) return;
+
+            const report = reviewerReports.find(item => item.itemId === slot.slotId || item.slotId === slot.slotId) || {};
+            const accepted = report.decision === 'KEEP' &&
+                report.answerKeyDiscrepancy !== true &&
+                report.cognitiveLevelMismatch !== true &&
+                report.rationaleContradiction !== true &&
+                report.answerLeakage !== true &&
+                report.instructionalCoverage !== false &&
+                report.competencyAlignment !== false;
+            sessionSlot.manualRegenerationAttempts = (sessionSlot.manualRegenerationAttempts || 0) + 1;
+            sessionSlot.repairHistory = Array.isArray(sessionSlot.repairHistory) ? sessionSlot.repairHistory : [];
+            sessionSlot.repairHistory.push({
+                attemptNumber: sessionSlot.manualRegenerationAttempts,
+                action: accepted ? 'USER_REGENERATION_ACCEPTED' : 'USER_REGENERATION_REJECTED',
+                candidateQuestion: JSON.parse(JSON.stringify(newQuestion)),
+                reviewDecision: report.decision || 'UNREVIEWED',
+                issues: report.issues || [],
+                timestamp: new Date().toISOString()
+            });
+
+            if (accepted) {
+                newQuestion.cognitive_level = sessionSlot.plannedBloomLevel;
+                newQuestion.slotId = sessionSlot.slotId;
+                sessionSlot.acceptedQuestion = newQuestion;
+                sessionSlot.status = 'ACCEPTED';
+                sessionSlot.actionStatus = 'USER_REGENERATION_ACCEPTED';
+                acceptedSlotIds.push(sessionSlot.slotId);
+            } else {
+                sessionSlot.actionStatus = 'USER_REGENERATION_REJECTED';
+                sessionSlot.lastRegenerationFinding = report.issues || [];
+            }
+        });
+
+        this.saveSession();
+        return acceptedSlotIds;
+    },
+
+    /**
      * Commits replacement candidates and updates repair attempts and slot statuses.
      */
     commitReplacementBatch(targetSlots, replacementQuestions, reviewerReports = []) {

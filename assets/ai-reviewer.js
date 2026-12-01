@@ -140,6 +140,21 @@ const AppReviewSession = {
 const AIReviewer = {
     currentReport: null,
     isReviewing: false,
+    selectedRegenerationItemIds: new Set(),
+
+    updateRegenerationSelection(slotId, checked) {
+        if (!(this.selectedRegenerationItemIds instanceof Set)) this.selectedRegenerationItemIds = new Set();
+        if (checked) this.selectedRegenerationItemIds.add(slotId);
+        else this.selectedRegenerationItemIds.delete(slotId);
+        const count = this.selectedRegenerationItemIds.size;
+        const button = document.getElementById('regenerate-selected-btn');
+        const countLabel = document.getElementById('regenerate-selected-count');
+        if (button) {
+            button.disabled = count === 0;
+            button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' + count + ')';
+        }
+        if (countLabel) countLabel.textContent = count + ' selected';
+    },
 
     /**
      * Executes or resumes independent AI Quality Review using competency micro-batches & quota scheduler.
@@ -1020,6 +1035,7 @@ ${JSON.stringify(stageBBatch, null, 2)}
         if (!container || !report) return;
 
         const summary = report.summary;
+        this.selectedRegenerationItemIds = new Set();
         const panel = document.createElement('div');
         panel.className = 'glass p-6 rounded-3xl border border-purple-500/30 shadow-2xl mb-8 mt-4 relative';
 
@@ -1117,6 +1133,18 @@ ${JSON.stringify(stageBBatch, null, 2)}
                 ` : '';
             })()}
 
+            ${(() => {
+                const selectableCount = report.itemReports.filter(item => item.slotId).length;
+                if (isStale || selectableCount === 0) return '';
+                return '<div id="manual-regeneration-banner" class="p-4 bg-indigo-900/30 border border-indigo-500/40 rounded-2xl mb-5 flex flex-wrap justify-between items-center gap-3">' +
+                    '<div><strong class="text-white text-sm block font-bold"><i class="fas fa-list-check text-indigo-300 mr-1.5"></i> Regenerate Selected Questions</strong>' +
+                    '<p class="text-xs text-slate-300 mt-0.5">Select any questions that feel off. Selected replacements are generated in batches and reviewed; the original stays if a replacement fails.</p>' +
+                    '<p id="manual-regeneration-progress" class="text-[11px] text-indigo-200 mt-1" aria-live="polite"></p></div>' +
+                    '<div class="flex items-center gap-3"><span id="regenerate-selected-count" class="text-xs text-indigo-200">0 selected</span>' +
+                    '<button id="regenerate-selected-btn" onclick="handleRegenerateSelectedQuestions()" disabled class="disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-2">' +
+                    '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (0)</button></div></div>';
+            })()}
+
             <!-- Targeted Regeneration Action Banner -->
             ${(() => {
                 const actionableCount = (summary.improveCount || 0) + (summary.replaceCount || 0);
@@ -1170,6 +1198,7 @@ ${JSON.stringify(stageBBatch, null, 2)}
                     <div class="bg-slate-950/70 border border-slate-800 p-5 rounded-2xl">
                         <div class="flex flex-wrap justify-between items-start gap-2 mb-3">
                             <div class="flex items-center gap-2">
+                                ${!isStale && item.slotId ? `<label class="flex items-center gap-1.5 text-[10px] text-indigo-200 cursor-pointer"><input type="checkbox" class="rounded border-indigo-500 bg-slate-900 text-indigo-500" value="${encodeURIComponent(item.slotId)}" onchange="AIReviewer.updateRegenerationSelection(decodeURIComponent(this.value), this.checked)"><span>Regenerate</span></label>` : ''}
                                 <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border ${statusBadgeColor(item.normalizedStatus?.startsWith('IMPROVE') && item.finalStatus === 'KEEP' ? 'IMPROVE' : item.finalStatus)}">
                                     ${item.normalizedStatus || item.finalStatus}
                                 </span>
@@ -1233,6 +1262,13 @@ ${JSON.stringify(stageBBatch, null, 2)}
                                         `;
                                     }).join('')}
                                 </div>
+                            </div>
+                        ` : ''}
+
+                        ${item.lastRegenerationAttempt ? `
+                            <div class="p-2.5 rounded-xl border mb-3 text-xs ${item.lastRegenerationAttempt.accepted ? 'bg-green-500/10 border-green-500/20 text-green-300' : 'bg-amber-500/10 border-amber-500/20 text-amber-200'}">
+                                ${item.lastRegenerationAttempt.accepted ? 'Replacement accepted.' : 'Replacement did not pass review; the original question remains.'}
+                                ${item.lastRegenerationAttempt.candidateStem ? `<div class="mt-1 text-slate-300">Candidate: “${item.lastRegenerationAttempt.candidateStem}”</div>` : ''}
                             </div>
                         ` : ''}
 

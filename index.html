@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.1 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.2 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.1"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.1"></script>
-    <script src="assets/ai-core.js?v=1.5.1"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.1"></script>
-    <script src="assets/app-session.js?v=1.5.1"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.1"></script>
-    <script src="assets/app-state.js?v=1.5.1"></script>
-    <script src="assets/app-ui.js?v=1.5.1"></script>
-    <script src="assets/firebase-sync.js?v=1.5.1"></script>
+    <script src="assets/app-logic.js?v=1.5.2"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.2"></script>
+    <script src="assets/ai-core.js?v=1.5.2"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.2"></script>
+    <script src="assets/app-session.js?v=1.5.2"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.2"></script>
+    <script src="assets/app-state.js?v=1.5.2"></script>
+    <script src="assets/app-ui.js?v=1.5.2"></script>
+    <script src="assets/firebase-sync.js?v=1.5.2"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.1</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.2</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.1</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.2</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.1';
+        const APP_VERSION = 'v1.5.2';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3726,7 +3726,80 @@
             }
         }
 
-        async function handleRepairDefectiveQuestions() {
+        async function reviewTargetedReplacementCandidates(targetSlots, questions, apiKey, subjectName, category, modelName, statusMsg) {
+            const reports = [];
+            const reviewBatchSize = 8;
+            for (let offset = 0; offset < targetSlots.length; offset += reviewBatchSize) {
+                const batchSlots = targetSlots.slice(offset, offset + reviewBatchSize);
+                const batchQuestions = questions.slice(offset, offset + reviewBatchSize);
+                const candidates = batchSlots.map((slot, index) => ({
+                    itemId: slot.slotId,
+                    slotId: slot.slotId,
+                    competencyTitle: slot.competencyTitle,
+                    acceptedQuestion: batchQuestions[index]
+                }));
+
+                if (statusMsg) statusMsg.innerText = 'Blind-reviewing selected replacement questions ' +
+                    (offset + 1) + '–' + (offset + batchSlots.length) + ' of ' + targetSlots.length + '...';
+                const blindPrompt = AIReviewer.buildBlindReviewBatchPrompt(candidates, subjectName, category);
+                const blindResult = await executeAiRequest(apiKey, blindPrompt, [{ name: modelName, version: 'v1beta' }], 'minimal');
+                if (!blindResult || !blindResult.success || !blindResult.text) {
+                    throw new Error(blindResult?.text || 'Blind review returned an empty response.');
+                }
+                const blindData = AIReviewer.extractAndParseReviewJSON(blindResult.text);
+                const blindReviews = blindData.reviews || [];
+
+                if (statusMsg) statusMsg.innerText = 'Checking answer explanations for selected questions ' +
+                    (offset + 1) + '–' + (offset + batchSlots.length) + ' of ' + targetSlots.length + '...';
+                const rationalePrompt = AIReviewer.buildStageBRationalePrompt(candidates, blindReviews);
+                const rationaleResult = await executeAiRequest(apiKey, rationalePrompt, [{ name: modelName, version: 'v1beta' }], 'minimal');
+                if (!rationaleResult || !rationaleResult.success || !rationaleResult.text) {
+                    throw new Error(rationaleResult?.text || 'Answer explanation audit returned an empty response.');
+                }
+                const rationaleData = AIReviewer.extractAndParseReviewJSON(rationaleResult.text);
+                const rationaleReviews = rationaleData.rationale_audits || [];
+
+                batchSlots.forEach((slot, index) => {
+                    const question = batchQuestions[index];
+                    const blind = blindReviews.find(item => item.item_id === slot.slotId) || {};
+                    const rationale = rationaleReviews.find(item => item.item_id === slot.slotId) || {};
+                    if (!blind.recommended_status) {
+                        blind.recommended_status = blind.independent_best_answer_index === question.answer_index ? 'KEEP' : 'REPLACE';
+                    }
+                    if (!blind.answer_uniqueness_status) {
+                        blind.answer_uniqueness_status = blind.answer_uniqueness || 'UNIQUE_CORRECT';
+                    }
+                    const processed = AIReviewer.applyHardFailureRulesAndDiscrepancies(blind, question, [], rationale);
+                    reports.push({
+                        itemId: slot.slotId,
+                        slotId: slot.slotId,
+                        competency: slot.competencyTitle,
+                        questionStem: AppLogic.getItemStem(question),
+                        options: question.options,
+                        originalAnswerIndex: question.answer_index,
+                        originalCognitiveLevel: slot.plannedBloomLevel,
+                        independentBestAnswerIndex: processed.solvedIndex,
+                        answerAgreement: processed.solvedIndex === question.answer_index,
+                        rationaleFindings: rationale,
+                        decision: processed.finalStatus,
+                        ...processed
+                    });
+                });
+            }
+            return reports;
+        }
+
+        async function handleRegenerateSelectedQuestions() {
+            const selectedSlotIds = Array.from(AIReviewer.selectedRegenerationItemIds || []);
+            if (selectedSlotIds.length === 0) {
+                alert("Select at least one question to regenerate.");
+                return;
+            }
+            await handleRepairDefectiveQuestions(selectedSlotIds);
+        }
+
+        async function handleRepairDefectiveQuestions(selectedSlotIds = null) {
+            const isUserSelectedRegeneration = Array.isArray(selectedSlotIds);
             const report = AIReviewer.currentReport;
             if (!report || !report.itemReports) {
                 alert("Please run Quality Review first to identify defective items.");
@@ -3739,25 +3812,35 @@
                 return;
             }
 
-            const repairBtn = document.getElementById('repair-defective-btn');
+            const repairBtn = document.getElementById(isUserSelectedRegeneration ? 'regenerate-selected-btn' : 'repair-defective-btn');
             if (repairBtn) {
                 repairBtn.disabled = true;
-                repairBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Repairing Defective Items...';
+                repairBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Generating and reviewing selected items...';
             }
 
-            const statusMsg = document.getElementById('review-progress-text') || document.getElementById('dash-status-message');
+            const statusMsg = document.getElementById('review-progress-text') || document.getElementById('manual-regeneration-progress') || document.getElementById('dash-status-message');
 
             try {
-                // Stage A: Perform Safe Answer Key Corrections
-                if (statusMsg) statusMsg.innerText = "Checking answer-key corrections...";
-                const keyCorrectionsCount = AppSession.performSafeKeyCorrections(session, report.itemReports);
+                // Automatic repair can correct a verified answer key. Manual regeneration respects only the user's selection.
+                const keyCorrectionsCount = isUserSelectedRegeneration
+                    ? 0
+                    : AppSession.performSafeKeyCorrections(session, report.itemReports);
 
-                // Stage B: Identify Defective Slots Needing Replacement
-                if (statusMsg) statusMsg.innerText = "Identifying defective slots needing replacement...";
-                const pendingSlots = AppSession.getPendingReplacementSlots(session, report.itemReports);
+                if (statusMsg) statusMsg.innerText = isUserSelectedRegeneration
+                    ? "Preparing selected questions for regeneration..."
+                    : "Identifying defective slots needing replacement...";
+                const pendingSlots = isUserSelectedRegeneration
+                    ? selectedSlotIds.map(slotId => session.blueprintSlots.find(slot =>
+                        slot.slotId === slotId && ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status) && slot.acceptedQuestion))
+                    : AppSession.getPendingReplacementSlots(session, report.itemReports);
+                if (isUserSelectedRegeneration && pendingSlots.some(slot => !slot)) {
+                    throw new Error("One or more selected questions no longer match an accepted blueprint slot. Re-run the quality review, then select them again.");
+                }
 
                 if (pendingSlots.length === 0) {
-                    alert(`Targeted repair complete! ${keyCorrectionsCount} answer key(s) safely corrected. All remaining items meet classroom-ready standards!`);
+                    alert(isUserSelectedRegeneration
+                        ? "No selected questions could be regenerated. The current exam remains unchanged."
+                        : `Targeted repair complete! ${keyCorrectionsCount} answer key(s) safely corrected. All remaining items meet classroom-ready standards!`);
                     lastGeneratedResults = AppSession.finalizeAssessmentAssembly(session);
                     renderAssessmentResults(lastGeneratedResults);
                     return;
@@ -3786,8 +3869,10 @@
                 const allTargetSlots = [];
                 const allReplacementQuestions = [];
 
-                for (const [groupKey, targetSlots] of levelGroupMap.entries()) {
-                    if (statusMsg) statusMsg.innerText = `Generating replacements for ${targetSlots[0].competencyTitle.substring(0, 25)}... [${targetSlots[0].plannedBloomLevel}]`;
+                for (const [groupKey, groupedSlots] of levelGroupMap.entries()) {
+                    for (let offset = 0; offset < groupedSlots.length; offset += 6) {
+                        const targetSlots = groupedSlots.slice(offset, offset + 6);
+                        if (statusMsg) statusMsg.innerText = `Generating replacements for ${targetSlots[0].competencyTitle.substring(0, 25)}... [${targetSlots[0].plannedBloomLevel}] (${offset + 1}-${Math.min(offset + 6, groupedSlots.length)} / ${groupedSlots.length})`;
 
                     const genResult = await callGenerateMCQByBloomGroup({
                         apiKey: state.apiKey,
@@ -3828,9 +3913,45 @@
                             });
                         }
                     }
+                    }
                 }
 
-                if (allReplacementCandidates.length > 0) {
+                if (isUserSelectedRegeneration) {
+                    let acceptedSelectedSlotIds = [];
+                    if (allReplacementCandidates.length > 0) {
+                        const freshReports = await reviewTargetedReplacementCandidates(
+                            allTargetSlots, allReplacementQuestions, state.apiKey, session.subjectName,
+                            session.category, state.selectedModel, statusMsg);
+                        acceptedSelectedSlotIds = AppSession.commitUserSelectedRegenerationBatch(
+                            allTargetSlots, allReplacementQuestions, freshReports);
+
+                        freshReports.forEach(freshReport => {
+                            const reportIndex = report.itemReports.findIndex(item =>
+                                item.slotId === freshReport.slotId || item.itemId === freshReport.itemId);
+                            if (reportIndex < 0) return;
+                            const accepted = acceptedSelectedSlotIds.includes(freshReport.slotId);
+                            const priorReport = report.itemReports[reportIndex];
+                            const candidateStem = freshReport.questionStem;
+                            if (accepted) {
+                                report.itemReports[reportIndex] = {
+                                    ...priorReport,
+                                    ...freshReport,
+                                    lastRegenerationAttempt: { accepted: true, candidateStem, issues: freshReport.issues || [] }
+                                };
+                            } else {
+                                priorReport.lastRegenerationAttempt = {
+                                    accepted: false, candidateStem, issues: freshReport.issues || []
+                                };
+                            }
+                        });
+                    }
+                    const generationMisses = pendingSlots.length - allTargetSlots.length;
+                    alert('Selected regeneration finished: ' + acceptedSelectedSlotIds.length + ' replacement(s) accepted; ' +
+                        (allReplacementCandidates.length - acceptedSelectedSlotIds.length) + ' candidate(s) did not pass review; ' +
+                        generationMisses + ' selected item(s) had no valid generated candidate. Original questions were kept when a replacement was not accepted.');
+                }
+
+                if (!isUserSelectedRegeneration && allReplacementCandidates.length > 0) {
                     // Part 1: Consolidated Fresh Blind AI Review for All Replacement Candidates
                     if (statusMsg) statusMsg.innerText = `Reviewing ${allReplacementCandidates.length} fresh replacement candidate(s) blindly...`;
                     const blindPrompt = AIReviewer.buildBlindReviewBatchPrompt(allReplacementCandidates, session.subjectName, session.category);
@@ -3902,13 +4023,14 @@
                 const repItems = report.itemReports || [];
                 report.summary = {
                     totalItems: repItems.length,
-                    keepCount: repItems.filter(i => i.decision === 'PASS' || i.decision === 'KEEP').length,
-                    improveCount: repItems.filter(i => i.decision === 'IMPROVE').length,
-                    replaceCount: repItems.filter(i => i.decision === 'REPLACE').length,
-                    teacherReviewCount: repItems.filter(i => i.decision === 'TEACHER_REVIEW' || i.slotStatus === 'TEACHER_REVIEW').length,
-                    unreviewedCount: repItems.filter(i => i.decision === 'UNASSESSED').length,
+                    keepCount: repItems.filter(i => ['PASS', 'KEEP'].includes(i.decision || i.finalStatus)).length,
+                    improveCount: repItems.filter(i => (i.decision || i.finalStatus) === 'IMPROVE').length,
+                    replaceCount: repItems.filter(i => (i.decision || i.finalStatus) === 'REPLACE').length,
+                    teacherReviewCount: repItems.filter(i => (i.decision || i.finalStatus) === 'TEACHER_REVIEW' || i.slotStatus === 'TEACHER_REVIEW').length,
+                    unreviewedCount: repItems.filter(i => (i.decision || i.finalStatus) === 'UNASSESSED').length,
                     discrepancyCount: repItems.filter(i => i.answerKeyDiscrepancy || i.answerAgreement === false).length
                 };
+                report.contentFingerprint = generateContentFingerprint(lastGeneratedResults);
 
                 AIReviewer.currentReport = report;
 
@@ -3925,7 +4047,9 @@
             } finally {
                 if (repairBtn) {
                     repairBtn.disabled = false;
-                    repairBtn.innerHTML = '<i class="fas fa-magic text-purple-200"></i> Repair Defective Questions';
+                    repairBtn.innerHTML = isUserSelectedRegeneration
+                        ? '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' + (AIReviewer.selectedRegenerationItemIds?.size || 0) + ')'
+                        : '<i class="fas fa-magic text-purple-200"></i> Repair Defective Questions';
                 }
             }
         }

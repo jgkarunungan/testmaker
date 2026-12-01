@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.5 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.6 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.5"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.5"></script>
-    <script src="assets/ai-core.js?v=1.5.5"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.5"></script>
-    <script src="assets/app-session.js?v=1.5.5"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.5"></script>
-    <script src="assets/app-state.js?v=1.5.5"></script>
-    <script src="assets/app-ui.js?v=1.5.5"></script>
-    <script src="assets/firebase-sync.js?v=1.5.5"></script>
+    <script src="assets/app-logic.js?v=1.5.6"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.6"></script>
+    <script src="assets/ai-core.js?v=1.5.6"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.6"></script>
+    <script src="assets/app-session.js?v=1.5.6"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.6"></script>
+    <script src="assets/app-state.js?v=1.5.6"></script>
+    <script src="assets/app-ui.js?v=1.5.6"></script>
+    <script src="assets/firebase-sync.js?v=1.5.6"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.5</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.6</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.5</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.6</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.5';
+        const APP_VERSION = 'v1.5.6';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3418,14 +3418,30 @@
         }
 
         function showResults(results) {
+            const savedGenerationSession = AppSession.activeSession || AppSession.loadSavedSession();
             results.forEach(result => {
                 const questions = getQuestionsArray(result);
+                const competencySlots = (savedGenerationSession?.blueprintSlots || []).filter(slot =>
+                    slot.competencyTitle === result.competency && ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status));
+                const matchedSlotIds = new Set();
                 questions.forEach((question, index) => {
                     if (!question.slotId && result.blueprintSlotIds?.[index]) {
                         question.slotId = result.blueprintSlotIds[index];
                     }
+                    if (!question.slotId) {
+                        const questionStem = AppLogic.getItemStem(question).trim();
+                        const matchingSlot = competencySlots.find(slot => !matchedSlotIds.has(slot.slotId) &&
+                            slot.acceptedQuestion &&
+                            AppLogic.getItemStem(slot.acceptedQuestion).trim() === questionStem);
+                        if (matchingSlot) question.slotId = matchingSlot.slotId;
+                    }
+                    if (question.slotId) matchedSlotIds.add(question.slotId);
                 });
             });
+            const availableSlotIds = new Set(results.flatMap(result =>
+                getQuestionsArray(result).map(question => question.slotId).filter(Boolean)));
+            AIReviewer.selectedRegenerationItemIds = new Set(
+                Array.from(AIReviewer.selectedRegenerationItemIds || []).filter(slotId => availableSlotIds.has(slotId)));
             lastGeneratedResults = results;
             const container = document.getElementById('results-content');
             container.innerHTML = '';
@@ -3473,15 +3489,19 @@
 
             const selectableQuestionCount = results.reduce((count, result) =>
                 count + getQuestionsArray(result).filter(question => !!question.slotId).length, 0);
-            if (selectableQuestionCount > 0) {
+            if (results.length > 0) {
                 const regenerationBanner = document.createElement('div');
                 regenerationBanner.className = 'mb-6 p-4 rounded-2xl border border-indigo-500/40 bg-indigo-900/20 flex flex-wrap items-center gap-3';
-                regenerationBanner.innerHTML = '<span class="text-xs text-slate-200">Check questions below, then regenerate them together.</span>' +
+                regenerationBanner.innerHTML = '<span class="text-xs text-slate-200">' +
+                    (selectableQuestionCount > 0
+                        ? 'Check questions below, then regenerate them together.'
+                        : 'These questions are not linked to a saved generation blueprint and cannot be batch-regenerated.') +
+                    '</span>' +
                     '<span id="exam-regenerate-selected-count" class="text-xs text-indigo-200">' +
                     (AIReviewer.selectedRegenerationItemIds?.size || 0) + ' selected</span>';
                 const regenerateButton = document.createElement('button');
                 regenerateButton.id = 'exam-regenerate-selected-btn';
-                regenerateButton.disabled = !(AIReviewer.selectedRegenerationItemIds?.size);
+                regenerateButton.disabled = selectableQuestionCount === 0 || !(AIReviewer.selectedRegenerationItemIds?.size);
                 regenerateButton.className = 'disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow';
                 regenerateButton.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Regenerate Selected (' +
                     (AIReviewer.selectedRegenerationItemIds?.size || 0) + ')';
@@ -3613,19 +3633,22 @@
                             </button>
                         </div>
                     `;
+                    const selectionLabel = document.createElement('label');
+                    selectionLabel.className = 'flex items-center gap-2 text-xs text-indigo-200 cursor-pointer mb-3';
+                    const selectionCheckbox = document.createElement('input');
+                    selectionCheckbox.type = 'checkbox';
+                    selectionCheckbox.className = 'rounded border-indigo-500 bg-slate-900 text-indigo-500';
+                    selectionCheckbox.disabled = !q.slotId;
                     if (q.slotId) {
-                        const selectionLabel = document.createElement('label');
-                        selectionLabel.className = 'flex items-center gap-2 text-xs text-indigo-200 cursor-pointer mb-3';
-                        const selectionCheckbox = document.createElement('input');
-                        selectionCheckbox.type = 'checkbox';
                         selectionCheckbox.value = q.slotId;
                         selectionCheckbox.checked = !!AIReviewer.selectedRegenerationItemIds?.has(q.slotId);
-                        selectionCheckbox.className = 'rounded border-indigo-500 bg-slate-900 text-indigo-500';
                         selectionCheckbox.addEventListener('change', () =>
                             AIReviewer.updateRegenerationSelection(q.slotId, selectionCheckbox.checked));
-                        selectionLabel.append(selectionCheckbox, document.createTextNode('Regenerate this question'));
-                        card.prepend(selectionLabel);
                     }
+                    selectionLabel.classList.toggle('opacity-50', !q.slotId);
+                    selectionLabel.append(selectionCheckbox, document.createTextNode(
+                        q.slotId ? 'Regenerate this question' : 'Regeneration unavailable for this item'));
+                    card.prepend(selectionLabel);
                     section.appendChild(card);
                 });
                 container.appendChild(section);

@@ -252,6 +252,14 @@ const AppLogic = {
         return { lots: counts[0], analyzing: counts[1], evaluating: counts[2] };
     },
 
+    // JSON object property order is not part of competency identity. Array order is.
+    canonicalJson(value) {
+        return JSON.stringify(value, (_, node) => {
+            if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
+            return Object.fromEntries(Object.keys(node).sort().map(key => [key, node[key]]));
+        });
+    },
+
     // Historical exams remain readable; new exams carry the original selected roster.
     validateAssessmentCoverage(results) {
         if (!Array.isArray(results) || !results.length) throw new Error('No assessment results are available.');
@@ -261,7 +269,7 @@ const AppLogic = {
         if (!Array.isArray(roster) || !roster.length || results.length !== roster.length) {
             throw new Error('Competency coverage is incomplete: the exam must contain one group for each selected competency.');
         }
-        const manifest = JSON.stringify(roster);
+        const manifest = this.canonicalJson(roster);
         const seenIds = new Set();
         const seenSlots = new Set();
         let itemCount = 0;
@@ -269,14 +277,25 @@ const AppLogic = {
             const result = results[index];
             if (entry.competencyIndex !== index || !entry.competencyId || seenIds.has(entry.competencyId) ||
                 !Number.isInteger(entry.plannedItems) || entry.plannedItems < 1 ||
-                JSON.stringify(result.assessmentRoster) !== manifest ||
+                this.canonicalJson(result.assessmentRoster) !== manifest ||
                 !result.assessmentId || result.assessmentId !== results[0].assessmentId ||
                 result.subjectId !== results[0].subjectId || result.schoolYearId !== results[0].schoolYearId ||
-                JSON.stringify(result.assessmentScope) !== JSON.stringify(results[0].assessmentScope) ||
+                this.canonicalJson(result.assessmentScope) !== this.canonicalJson(results[0].assessmentScope) ||
                 result.competencyId !== entry.competencyId || result.competencyIndex !== index ||
                 result.competency !== entry.competencyTitle || result.bank !== entry.bank ||
                 result.term !== entry.term || result.hours !== entry.hours || result.plannedItems !== entry.plannedItems) {
-                throw new Error('A competency group has been merged, duplicated, reordered, or relabelled. The exam was preserved for investigation.');
+                const fields = ['competencyId', 'competencyIndex', 'bank', 'term', 'hours', 'plannedItems']
+                    .filter(field => result[field] !== entry[field]);
+                if (result.competency !== entry.competencyTitle) fields.push('competency title');
+                if (this.canonicalJson(result.assessmentRoster) !== manifest) fields.push('roster metadata');
+                if (this.canonicalJson(result.assessmentScope) !== this.canonicalJson(results[0].assessmentScope))
+                    fields.push('assessment scope');
+                if (result.assessmentId !== results[0].assessmentId) fields.push('assessment ID');
+                if (result.subjectId !== results[0].subjectId || result.schoolYearId !== results[0].schoolYearId)
+                    fields.push('subject or school year');
+                throw new Error('A competency group has been merged, duplicated, reordered, or relabelled. ' +
+                    'The exam was preserved for investigation. Group ' + (index + 1) +
+                    ': check ' + (fields.join(', ') || 'roster identity and allocation') + '.');
             }
             seenIds.add(entry.competencyId);
             const questions = this.getQuestions(result);

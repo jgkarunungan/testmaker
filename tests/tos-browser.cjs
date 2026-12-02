@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.6.2');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.6.3');
         assert.deepEqual(pageErrors, []);
 
 

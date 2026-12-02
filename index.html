@@ -3,20 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.6.2 — ChatGPT Prompt Workspace</title>
+    <title>TestMaker AI v1.6.3 — ChatGPT Prompt Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.6.2"></script>
-    <script src="assets/ai-scheduler.js?v=1.6.2"></script>
-    <script src="assets/ai-core.js?v=1.6.2"></script>
-    <script src="assets/ai-reviewer.js?v=1.6.2"></script>
-    <script src="assets/app-session.js?v=1.6.2"></script>
-    <script src="assets/agentic-coordinator.js?v=1.6.2"></script>
-    <script src="assets/prompt-workflow.js?v=1.6.2"></script>
-    <script src="assets/app-state.js?v=1.6.2"></script>
-    <script src="assets/app-ui.js?v=1.6.2"></script>
-    <script src="assets/firebase-sync.js?v=1.6.2"></script>
-    <script src="assets/exam-docx.js?v=1.6.2"></script>
-    <script src="assets/tos-xlsx.js?v=1.6.2"></script>
+    <script src="assets/app-logic.js?v=1.6.3"></script>
+    <script src="assets/ai-scheduler.js?v=1.6.3"></script>
+    <script src="assets/ai-core.js?v=1.6.3"></script>
+    <script src="assets/ai-reviewer.js?v=1.6.3"></script>
+    <script src="assets/app-session.js?v=1.6.3"></script>
+    <script src="assets/agentic-coordinator.js?v=1.6.3"></script>
+    <script src="assets/prompt-workflow.js?v=1.6.3"></script>
+    <script src="assets/app-state.js?v=1.6.3"></script>
+    <script src="assets/app-ui.js?v=1.6.3"></script>
+    <script src="assets/firebase-sync.js?v=1.6.3"></script>
+    <script src="assets/exam-docx.js?v=1.6.3"></script>
+    <script src="assets/tos-xlsx.js?v=1.6.3"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -113,7 +113,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.6.2</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.6.3</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -279,7 +279,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.6.2</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.6.3</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1271,7 +1271,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.6.2';
+        const APP_VERSION = 'v1.6.3';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3549,9 +3549,22 @@
             return [];
         }
 
-        function showResults(results) {
+        function showResults(results, allowHistoricalPreview = false) {
             results = AppLogic.getAssessmentResults(results);
-            AppLogic.validateAssessmentCoverage(results);
+            const originalResults = results;
+            let coverageIssue = '';
+            try { AppLogic.validateAssessmentCoverage(results); }
+            catch (error) {
+                if (!allowHistoricalPreview || !Array.isArray(results) || !results.length ||
+                    results.some(group => !group || typeof group !== 'object' || !group.questions)) throw error;
+                coverageIssue = error.message;
+                // Rendering adds UI metadata. A conflicted historical record stays untouched.
+                results = JSON.parse(JSON.stringify(results));
+            }
+            document.querySelectorAll('#results-modal [data-coverage-disabled]').forEach(control => {
+                control.disabled = control.dataset.coverageDisabled === 'true';
+                delete control.dataset.coverageDisabled;
+            });
             const savedGenerationSession = AppSession.activeSession || AppSession.loadSavedSession();
             results.forEach((result, resIdx) => {
                 const questions = getQuestionsArray(result);
@@ -3598,7 +3611,7 @@
                 ? results[0].totalActual 
                 : results.reduce((sum, res) => sum + getQuestionsArray(res).length, 0);
             const isMismatch = (totalRequested !== undefined && totalActual !== totalRequested);
-            const statusText = results[0]?.assessmentStatus 
+            const statusText = coverageIssue ? 'Read-only preview — coverage unverified' : results[0]?.assessmentStatus
                 ? results[0].assessmentStatus 
                 : (isMismatch ? 'Incomplete (Count Mismatch)' : 'Complete');
 
@@ -3800,8 +3813,35 @@
             modal.classList.remove('hidden');
             modal.classList.add('flex');
 
-            if (typeof checkAndRenderResumeReviewBanner === 'function') {
+            if (!coverageIssue && typeof checkAndRenderResumeReviewBanner === 'function') {
                 checkAndRenderResumeReviewBanner();
+            }
+            if (coverageIssue) {
+                const warning = document.createElement('div');
+                warning.id = 'exam-coverage-warning';
+                warning.setAttribute('role', 'alert');
+                warning.className = 'border border-black p-4 mb-4 text-sm';
+                const message = document.createElement('p');
+                message.textContent = 'Read-only saved exam: coverage metadata could not be verified. ' +
+                    'The available questions are shown unchanged. Editing, printing and assessment exports are disabled. ' +
+                    coverageIssue;
+                const backup = document.createElement('button');
+                backup.textContent = 'Download saved record JSON';
+                backup.id = 'download-saved-record';
+                backup.className = 'border border-black rounded px-3 py-2 mt-3';
+                backup.onclick = () => PromptWorkflowUI.download(JSON.stringify({
+                    exportType: 'full_assessment', subject: originalResults[0]?.subjectName,
+                    examTitle: originalResults[0]?.examTitle, category: originalResults[0]?.category,
+                    data: originalResults
+                }, null, 2), 'TestMaker-saved-record.json', 'application/json');
+                warning.append(message, backup);
+                container.prepend(warning);
+                modal.querySelectorAll('button, input, textarea, select').forEach(control => {
+                    if (control.id === 'download-saved-record' ||
+                        control.getAttribute('onclick') === 'closeResults()') return;
+                    control.dataset.coverageDisabled = String(control.disabled);
+                    control.disabled = true;
+                });
             }
         }
 
@@ -4635,7 +4675,7 @@
                 const btn = document.createElement('button');
                 btn.className = 'flex-1 text-left p-3 rounded-xl bg-slate-900/50 border border-slate-800 hover:border-blue-500/50 transition-all';
                 btn.onclick = () => {
-                    try { showResults(item.data); }
+                    try { showResults(item.data, true); }
                     catch (error) {
                         console.error('Saved exam preview failed:', error);
                         alert('Could not open this saved exam: ' + error.message + '\nYour saved exam has not been deleted or replaced.');

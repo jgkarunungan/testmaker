@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.6.2');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.6.3');
         assert.deepEqual(pageErrors, []);
 
 
@@ -128,7 +128,61 @@ async function main() {
         `);
         assert.match(await evaluate('previewAlerts[0]'),/Could not open this saved exam/);
         assert.equal(await evaluate('JSON.stringify(state.history)===previewBefore'),true);
+        await evaluate(`
+            closeResults();
+            const subject={id:'coverage-preview',name:'History',schoolYearId:state.currentSchoolYearId};
+            const competencies=['one','two'].map((id,i)=>({id,title:'Explain '+id,hours:1,
+                bank:i?'S2':'S1',term:'T2',notes:'Teaching notes',cognitiveCeiling:'Understanding'}));
+            const session=AppSession.createSession(subject,competencies,4,'A','Saved exam','Mock','low',{termKey:'T2',target:'TERM'});
+            session.blueprintSlots.forEach(slot=>{
+                slot.status='ACCEPTED';
+                slot.acceptedQuestion=AppSession.bindQuestionToSlot({
+                    stimulus:'A useful context.',stem:'Stored question '+slot.slotId,
+                    options:['One','Two','Three','Four'],answer_index:0,
+                    cognitive_level:slot.plannedBloomLevel,rationale:'Saved explanation'
+                },slot);
+            });
+            window.validCoverage=AppSession.finalizeAssessmentAssembly(session);
+            validCoverage[1].assessmentRoster=validCoverage[1].assessmentRoster.map(entry=>
+                Object.fromEntries(Object.entries(entry).reverse()));
+            validCoverage[1].assessmentScope=Object.fromEntries(Object.entries(validCoverage[1].assessmentScope).reverse());
+            AppLogic.validateAssessmentCoverage(validCoverage);
+            state.history=[{id:'sorted-maps',subjectName:'History',data:validCoverage}];
+            renderHistory();document.querySelector('#history-list button').click();
+        `);
+        assert.equal(await evaluate("!!document.getElementById('exam-coverage-warning')"),false);
+        await evaluate(`
+            closeResults();
+            window.conflicted=structuredClone(validCoverage);
+            conflicted[0].hours=999;
+            state.history=[{id:'conflicted',subjectName:'History',data:conflicted}];
+            window.conflictedBefore=JSON.stringify(state.history);
+            renderHistory();document.querySelector('#history-list button').click();
+        `);
+        assert.equal(await evaluate("document.getElementById('results-modal').classList.contains('hidden')"),false);
+        assert.match(await evaluate("document.getElementById('exam-coverage-warning').textContent"),/Read-only saved exam/);
+        assert.equal(await evaluate("document.querySelectorAll('#results-content [data-field=stem]').length"),4);
+        assert.equal(await evaluate("document.getElementById('download-docx-btn').disabled"),true);
+        assert.equal(await evaluate("document.getElementById('download-saved-record').disabled"),false);
+        assert.equal(await evaluate('JSON.stringify(state.history)===conflictedBefore'),true);
+        assert.equal(await evaluate(`(()=>{
+            try{AppLogic.validateAssessmentCoverage(conflicted);return false;}catch{return true;}
+        })()`),true);
+        await evaluate(`
+            window.backupBlob=null;
+            URL.createObjectURL=blob=>{backupBlob=blob;return 'blob:test';};
+            HTMLAnchorElement.prototype.click=function(){};
+            document.getElementById('download-saved-record').click();
+        `);
+        assert.equal(await evaluate(`(async()=>{
+            const saved=JSON.parse(await backupBlob.text());
+            return JSON.stringify(saved.data)===JSON.stringify(conflicted);
+        })()`),true);
+        await evaluate('showResults(validCoverage)');
+        assert.equal(await evaluate("document.getElementById('download-docx-btn').disabled"),false);
+        assert.equal(await evaluate("!!document.getElementById('exam-coverage-warning')"),false);
         assert.deepEqual(pageErrors,[]);
+        console.log('PASS: unordered metadata maps validate; conflicted records open read-only with exact backup, strict validation remains active, and valid exams restore export controls.');
         console.log('PASS: nested synced exam opens through the actual history button, retains all content after reload, tolerates missing timestamps and reports invalid previews without discarding data.');
     } finally {
         if (socket) socket.close();

@@ -184,9 +184,20 @@ const PromptWorkflow = {
     },
 
     accept(workflow, text) {
+        if (!workflow?.session) throw new Error('Resume your ChatGPT Workspace before importing a response.');
         const reply = AppLogic.parseAIJsonResponse(text);
-        if (!reply || reply.packetId !== this.packetId(workflow) || reply.stage !== workflow.stage) {
-            throw new Error('This response belongs to a different prompt or stage. Paste the response to the currently displayed prompt.');
+        const expectedId = this.packetId(workflow);
+        if (!reply || reply.packetId !== expectedId || reply.stage !== workflow.stage) {
+            const receivedId = typeof reply?.packetId === 'string' ? reply.packetId : '(missing)';
+            const receivedStage = typeof reply?.stage === 'string' ? reply.stage : '(missing)';
+            const sameWorkspace = receivedId.startsWith(workflow.session.sessionId + ':');
+            const hint = sameWorkspace
+                ? 'This workspace has advanced or the response has the wrong stage. Check the current step; a response may already have been imported.'
+                : 'This response identifier does not match the active workspace. Resume or restore the workflow used to prepare the original prompt.';
+            throw new Error('This response belongs to a different prompt or stage.\n' +
+                'Expected packetId: ' + expectedId + '\nExpected stage: ' + workflow.stage +
+                '\nReceived packetId: ' + receivedId + '\nReceived stage: ' + receivedStage +
+                '\n' + hint + '\nYour current draft was kept. Do not change the identifier to force an import.');
         }
         const next = JSON.parse(JSON.stringify(workflow));
         const targets = this.targets(next);
@@ -367,7 +378,7 @@ const PromptWorkflowUI = {
         const review = ['blind_review', 'verification'].includes(workflow.stage);
         document.getElementById('chatgpt-workflow-title').textContent = workflow.session.examTitle;
         document.getElementById('chatgpt-workflow-stage').textContent = this.labels[workflow.stage];
-        document.getElementById('chatgpt-workflow-progress').textContent = workflow.session.competencyRoster.length +
+        document.getElementById('chatgpt-workflow-progress').textContent = 'Category ' + workflow.session.category + ' • ' + workflow.session.competencyRoster.length +
             ' competencies • ' + imported + '/' + all.length + ' questions imported' +
             (review ? ' • ' + Object.keys(workflow.reviews).length + '/' + all.length +
                 (workflow.stage === 'blind_review' ? ' independent answers imported' : ' final findings imported') : '');

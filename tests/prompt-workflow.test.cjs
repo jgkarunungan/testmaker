@@ -181,6 +181,36 @@ test('changing a question after its blind review invalidates completion', () => 
     assert.throws(() => h.run('PromptWorkflow.results(workflow)'), /Complete blind review/);
 });
 
+test('mismatched response errors show expected and received identifiers while preserving the saved draft', () => {
+    const h = harness();
+    h.run('PromptWorkflow.save(workflow); const before = JSON.stringify(workflow);');
+    const id = h.run('PromptWorkflow.packetId(workflow)');
+    assert.throws(() => h.run('PromptWorkflow.accept(workflow, JSON.stringify({ packetId: "another:generate:0", stage: "generate", questions: [] }))'), error => {
+        assert.ok(error.message.includes('Expected packetId: ' + id));
+        assert.ok(error.message.includes('Received packetId: another:generate:0'));
+        assert.ok(error.message.includes('Resume or restore'));
+        return true;
+    });
+    assert.equal(h.run('JSON.stringify(PromptWorkflow.load()) === before'), true);
+});
+
+test('reimporting a generation reply after progress reports the advanced stage explicitly', () => {
+    const h = harness();
+    h.run('const oldReply = response(PromptWorkflow.targets(workflow).map(question)); workflow = PromptWorkflow.accept(workflow, oldReply);');
+    assert.throws(() => h.run('PromptWorkflow.accept(workflow, oldReply)'), error => {
+        assert.ok(error.message.includes('Expected stage: blind_review'));
+        assert.ok(error.message.includes('Received stage: generate'));
+        assert.ok(error.message.includes('has advanced'));
+        return true;
+    });
+    assert.equal(h.run('workflow.stage'), 'blind_review');
+});
+
+test('import without a resumed workspace explains how to proceed', () => {
+    const h = harness();
+    assert.throws(() => h.run('PromptWorkflow.accept(null, "{}")'), /Resume your ChatGPT Workspace/);
+});
+
 test('a failed storage write preserves the previous active workspace', () => {
     const h = harness();
     h.run('PromptWorkflow.save(workflow); const originalActive = PromptWorkflow.active; localStorage.setItem = () => { throw new Error("Storage full"); };');

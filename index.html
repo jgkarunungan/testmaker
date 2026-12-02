@@ -3,18 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.18 — ChatGPT Prompt Workspace</title>
+    <title>TestMaker AI v1.6.0 — ChatGPT Prompt Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.18"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.18"></script>
-    <script src="assets/ai-core.js?v=1.5.18"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.18"></script>
-    <script src="assets/app-session.js?v=1.5.18"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.18"></script>
-    <script src="assets/prompt-workflow.js?v=1.5.18"></script>
-    <script src="assets/app-state.js?v=1.5.18"></script>
-    <script src="assets/app-ui.js?v=1.5.18"></script>
-    <script src="assets/firebase-sync.js?v=1.5.18"></script>
+    <script src="assets/app-logic.js?v=1.6.0"></script>
+    <script src="assets/ai-scheduler.js?v=1.6.0"></script>
+    <script src="assets/ai-core.js?v=1.6.0"></script>
+    <script src="assets/ai-reviewer.js?v=1.6.0"></script>
+    <script src="assets/app-session.js?v=1.6.0"></script>
+    <script src="assets/agentic-coordinator.js?v=1.6.0"></script>
+    <script src="assets/prompt-workflow.js?v=1.6.0"></script>
+    <script src="assets/app-state.js?v=1.6.0"></script>
+    <script src="assets/app-ui.js?v=1.6.0"></script>
+    <script src="assets/firebase-sync.js?v=1.6.0"></script>
+    <script src="assets/exam-docx.js?v=1.6.0"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -111,7 +112,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.18</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.6.0</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -277,7 +278,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.18</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.6.0</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -586,6 +587,8 @@
                     <button onclick="downloadTOSCSV(lastGeneratedResults)" class="px-3 py-1.5 bg-indigo-600/80 hover:bg-indigo-600 rounded-xl text-xs font-bold transition-all" title="Download TOS CSV">
                         <i class="fas fa-table mr-1"></i> TOS
                     </button>
+                    <button id="download-docx-btn" onclick="ExamDocxUI.download(lastGeneratedResults)" class="px-3 py-1.5 border border-slate-400 rounded-xl text-xs font-bold" title="Download student exam using your school Word template">DOCX</button>
+                    <button id="word-details-btn" onclick="ExamDocxUI.open(lastGeneratedResults)" class="px-3 py-1.5 border border-slate-400 rounded-xl text-xs font-bold">Word details</button>
                     <button onclick="downloadJSON(lastGeneratedResults)" class="px-3 py-1.5 bg-blue-600/80 hover:bg-blue-600 rounded-xl text-xs font-bold transition-all" title="Save JSON">
                         <i class="fas fa-file-download mr-1"></i> JSON
                     </button>
@@ -598,6 +601,7 @@
                 </div>
             </div>
 
+            <p id="docx-export-status" class="text-xs mb-3" role="status" aria-live="polite"></p>
             <div id="results-content" class="flex-1 overflow-y-auto space-y-8 pr-4 custom-scrollbar selection:bg-blue-500/30 selection:text-blue-200">
                 <!-- Questions will be injected here -->
             </div>
@@ -1099,6 +1103,7 @@
                 </div>
             </div>
 
+            <button onclick="ExamDocxUI.open()" class="mb-4 text-sm font-semibold text-teal-700 underline">Word export defaults and automatic download</button>
             <div class="flex justify-end gap-3">
                 <button onclick="closeAssessmentSetupModal()" class="px-4 py-2 text-slate-600 hover:text-slate-900 text-xs font-semibold cursor-pointer">Cancel</button>
                 <button onclick="closeAssessmentSetupModal(); handleAgenticAssessmentGeneration()" class="px-3 py-2 text-slate-600 hover:text-slate-900 text-xs font-semibold cursor-pointer" title="Uses your Gemini API key and allowance">Gemini API</button>
@@ -1266,7 +1271,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.18';
+        const APP_VERSION = 'v1.6.0';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3576,6 +3581,7 @@
             AIReviewer.selectedRegenerationItemIds = new Set(
                 Array.from(AIReviewer.selectedRegenerationItemIds || []).filter(slotId => availableSlotIds.has(slotId)));
             lastGeneratedResults = results;
+            document.getElementById('docx-export-status').textContent = '';
             const container = document.getElementById('results-content');
             container.innerHTML = '';
 
@@ -4601,6 +4607,7 @@
         function addToHistory(results, category, importedSubjectName = null) {
             AppLogic.validateAssessmentCoverage(results);
             const currentSubject = state.subjects.find(s => s.id === state.currentSubjectId);
+            ExamDocxUI.prepare(results);
             const clonedData = JSON.parse(JSON.stringify(results));
             const historyItem = {
                 id: Date.now(),
@@ -4613,6 +4620,7 @@
             if (state.history.length > 20) state.history.pop();
             saveToLocalStorage();
             renderHistory();
+            ExamDocxUI.autoExport(clonedData);
         }
 
         function renderHistory() {

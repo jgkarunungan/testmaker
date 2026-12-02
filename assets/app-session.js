@@ -82,6 +82,7 @@ const AppSession = {
         const comp = session.competencyRoster[competencyIndex];
         return {
             assessmentId: session.sessionId,
+            ...(competencyIndex === 0 && session.documentProfile ? { documentProfile: { ...session.documentProfile } } : {}),
             subjectId: session.subjectId,
             schoolYearId: session.schoolYearId,
             assessmentScope: session.assessmentScope ? { ...session.assessmentScope } : null,
@@ -250,6 +251,7 @@ const AppSession = {
             lastError: null
         };
 
+        if (typeof ExamDocxUI !== 'undefined') session.documentProfile = ExamDocxUI.profileForMetadata(session);
         this.validateBlueprintCoverage(session);
         this.activeSession = session;
         this.saveSession();

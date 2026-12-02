@@ -41,6 +41,7 @@ const PromptWorkflow = {
             competencyRoster: roster, blueprintSlots: blueprint.slots,
             createdAt: new Date().toISOString(), status: 'IN_PROGRESS'
         };
+        if (typeof ExamDocxUI !== 'undefined') session.documentProfile = ExamDocxUI.profileForMetadata(session);
         AppSession.validateBlueprintCoverage(session);
         return { version: 1, session, stage: 'generate', revision: 0, reviews: {}, findings: [] };
     },
@@ -324,6 +325,7 @@ const PromptWorkflow = {
             sessionId: 'prompt_' + Date.now() + '_' + Math.floor(Math.random() * 1000000),
             subjectId: first.subjectId, schoolYearId: first.schoolYearId, subjectName: first.subjectName,
             assessmentScope: first.assessmentScope, examTitle: first.examTitle, category: first.category,
+            ...(first.documentProfile ? { documentProfile: { ...first.documentProfile } } : {}),
             totalRequestedItems: slots.length, lockedModel: 'ChatGPT (manual)', lockedThinkingLevel: 'external',
             competencyRoster: roster, blueprintSlots: slots, createdAt: new Date().toISOString(), status: 'IN_PROGRESS'
         };

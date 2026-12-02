@@ -167,7 +167,7 @@
         const result = cloneJson(item, null);
         if (!result || typeof result !== 'object') return null;
         delete result.updatedAt;
-        return result;
+        return AppLogic.normalizeHistoryRecord(result);
     }
 
     function historyDocId(item) {

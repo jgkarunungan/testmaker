@@ -349,6 +349,26 @@ const AppLogic = {
         return csv;
     },
 
+    // Old workspace exports and cloud history may retain full-assessment envelopes.
+    // Unwrap containers only; never reconstruct competency identity or alter questions.
+    getAssessmentResults(value) {
+        let results = value;
+        for (let depth = 0; depth < 8 && results && !Array.isArray(results); depth++) {
+            if (typeof results === 'string') {
+                try { results = JSON.parse(results); } catch { break; }
+            } else if (typeof results === 'object' && Object.hasOwn(results, 'data')) {
+                results = results.data;
+            } else break;
+        }
+        return results;
+    },
+
+    normalizeHistoryRecord(item) {
+        if (!item || typeof item !== 'object') return item;
+        const data = this.getAssessmentResults(item.data);
+        return data === item.data ? item : { ...item, data };
+    },
+
     getQuestions(res) {
         if (Array.isArray(res.questions)) return res.questions;
         if (typeof res.questions === 'object' && res.questions !== null) {

@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.5.16');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.5.17');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -147,11 +147,78 @@ async function main() {
         `);
         assert.equal(await evaluate("document.getElementById('total-items').value"), '32');
         assert.match(await evaluate("document.getElementById('setup-modal-scope-text').innerText"), /2 Competencies \(5 Teaching Hours\)/);
-        await evaluate("document.querySelector('button[onclick=\"confirmAndGenerateAssessment()\"]').click()");
+        await evaluate("document.querySelector('button[onclick=\"closeAssessmentSetupModal(); handleAgenticAssessmentGeneration()\"]').click()");
         assert.deepEqual(await evaluate('smokeSession'), { subject: 'smoke', ids: ['s1', 's2'], count: 32 });
         assert.deepEqual(await evaluate('smokeAlerts'), []);
         assert.deepEqual(pageErrors, []);
         console.log('PASS: full page loads scripts, restores competencies, previews coverage, and passes the selected scope and 32 items to generation.');
+
+
+        // Exercise the new primary workflow through the real controls with no key or network.
+        await evaluate(`
+            closeResults();
+            state.apiKey = '';
+            window.smokeSession = null;
+            window.fetch = async () => { throw new Error('Unexpected network request in manual workflow'); };
+            generateAssessmentFromBox('smoke', 'T2', 'TERM');
+            document.querySelector('button[onclick="confirmAndGenerateAssessment()"]').click();
+            window.makePromptQuestion = slot => ({
+                slotId: slot.slotId, stimulus: 'A brief classroom context.',
+                stem: 'Which conclusion fits ' + slot.slotId + '?',
+                options: ['First', 'Second', 'Third', 'Fourth'], answer_index: 0,
+                cognitive_level: slot.plannedBloomLevel, rationale: 'PRIVATE_RATIONALE_SENTINEL'
+            });
+            window.importPromptReply = entries => {
+                const workflow = PromptWorkflow.active;
+                document.getElementById('chatgpt-response-text').value = JSON.stringify({
+                    packetId: PromptWorkflow.packetId(workflow), stage: workflow.stage,
+                    [workflow.stage === 'generate' || workflow.stage === 'repair' ? 'questions' : 'reviews']: entries,
+                    exam_issues: []
+                });
+                document.getElementById('chatgpt-import-response').click();
+            };
+            window.makePromptReview = slot => ({
+                slotId: slot.slotId, best_answer_index: slot.acceptedQuestion.answer_index,
+                assessed_level: slot.plannedBloomLevel, unique_answer: true, verdict: 'KEEP',
+                reason: 'Independent solution supports this answer.'
+            });
+            importPromptReply([makePromptQuestion(PromptWorkflow.targets(PromptWorkflow.active)[0])]);
+            PromptWorkflowUI.close();
+            PromptWorkflowUI.resume();
+        `);
+        assert.equal(await evaluate("document.getElementById('assessment-setup-modal').classList.contains('hidden')"), true);
+        assert.equal(await evaluate('PromptWorkflow.targets(PromptWorkflow.active).length'), 31);
+        assert.equal(await evaluate('smokeSession'), null);
+        await evaluate('importPromptReply(PromptWorkflow.targets(PromptWorkflow.active).map(makePromptQuestion))');
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'blind_review');
+        assert.equal(await evaluate("document.getElementById('chatgpt-prompt-text').value.includes('PRIVATE_RATIONALE_SENTINEL')"), false);
+        await evaluate(`
+            const independentReviews = PromptWorkflow.targets(PromptWorkflow.active).map(makePromptReview);
+            independentReviews[0].best_answer_index = 1;
+            importPromptReply(independentReviews);
+        `);
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'repair');
+        assert.equal(await evaluate('PromptWorkflow.targets(PromptWorkflow.active).length'), 1);
+        await evaluate('importPromptReply(PromptWorkflow.targets(PromptWorkflow.active).map(makePromptQuestion))');
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'blind_review');
+        await evaluate('importPromptReply(PromptWorkflow.targets(PromptWorkflow.active).map(makePromptReview))');
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'verification');
+        await evaluate('importPromptReply(PromptWorkflow.targets(PromptWorkflow.active).map(makePromptReview))');
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'ready');
+        assert.equal(await evaluate("document.getElementById('chatgpt-save-exam').hidden"), false);
+        await evaluate("document.getElementById('chatgpt-save-exam').click()");
+        assert.equal(await evaluate('lastGeneratedResults.length'), 2);
+        assert.equal(await evaluate('state.history[0].data[0].manualPromptWorkflow'), true);
+        assert.equal(await evaluate('smokeSession'), null);
+        await evaluate(`
+            AIReviewer.updateRegenerationSelection(lastGeneratedResults[0].questions[0].slotId, true);
+            document.getElementById('exam-regenerate-selected-btn').click();
+        `);
+        assert.equal(await evaluate('PromptWorkflow.active.stage'), 'repair');
+        assert.equal(await evaluate('PromptWorkflow.targets(PromptWorkflow.active).length'), 1);
+        assert.equal(await evaluate('smokeSession'), null);
+        assert.deepEqual(pageErrors, []);
+        console.log('PASS: keyless prompt generation, partial import/resume, blind review, targeted repair, verification, history and selected-item prompt regeneration.');
 
         // Reload restores the real coordinator. Only the remote AI response is mocked.
         await reload();

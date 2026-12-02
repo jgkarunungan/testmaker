@@ -18,7 +18,7 @@ function harness(saved = {}) {
     const sessions = [];
     const node = () => ({
         value: '', checked: false, innerText: '', innerHTML: '', style: {},
-        classList: { add() {}, remove() {} }, appendChild() {}, focus() {}
+        classList: { add() {}, remove() {} }, appendChild() {}, replaceChildren() {}, focus() {}
     });
     const context = vm.createContext({
         console: { log() {}, warn() {}, error() {} },
@@ -36,17 +36,12 @@ function harness(saved = {}) {
         },
         alert(message) { alerts.push(message); }, setTimeout() {},
         Event: class {}, URL, Blob,
-        AgenticCoordinator: {
-            createSession(...args) { sessions.push(args); return {}; },
-            async runCoordinatorLoop() {},
-            buildResultsSnapshotFromBlueprint() { return []; }
-        },
-        AppSession: {
-            createSession(...args) { sessions.push(args); }
-        }
+        captureSession(args) { sessions.push(args); }
     });
     context.window = context;
-    vm.runInContext(fs.readFileSync(path.join(root, 'assets/app-logic.js'), 'utf8'), context);
+    for (const file of ['app-logic.js', 'app-session.js', 'agentic-coordinator.js']) {
+        vm.runInContext(fs.readFileSync(path.join(root, 'assets', file), 'utf8'), context);
+    }
     vm.runInContext(appScript, context);
     context.captureStorageError = message => errors.push(message);
     vm.runInContext(`
@@ -55,6 +50,20 @@ function harness(saved = {}) {
             renderHistory = renderTermTabs = renderCompetencies = updateUIFromState =
             checkAndRenderResumeBanner = openGenerationDashboardModal = () => {};
         runGenerationSessionLoop = async () => {};
+        showResults = () => {};
+        const originalCreateSession = AppSession.createSession;
+        AppSession.createSession = function(...args) {
+            captureSession(args);
+            return originalCreateSession.apply(this, args);
+        };
+        AgenticCoordinator.runCoordinatorLoop = async () => {
+            AppSession.activeSession.blueprintSlots.forEach(slot => {
+                slot.status = 'ACCEPTED';
+                slot.acceptedQuestion = AppSession.bindQuestionToSlot({ stem: slot.slotId }, slot);
+            });
+            AppSession.saveSession();
+            AgenticCoordinator.activeSession.stepState = 'COMPLETED';
+        };
     `, context);
     return {
         data, elements, alerts, errors, sessions, context,
@@ -70,10 +79,10 @@ function subjectFixture() {
         assessmentItemCounts: { T2: { TERM: 37 } },
         competencies: [
             { id: 't1', bank: 'S1', term: 'T1', hours: 1 },
-            { id: 's1', bank: 'S1', term: 'T2', hours: 2, targetS1: false },
-            { id: 's2', bank: 'S2', term: 'T2', hours: 3, targetS2: false },
-            { id: 'extra', bank: 'ADDITIONAL', term: 'T2', hours: 4 },
-            { id: 'legacy', bank: 'UNASSIGNED', term: 'T2', hours: 5 }
+            { id: 's1', title: 'Explain forces', bank: 'S1', term: 'T2', hours: 2, targetS1: false },
+            { id: 's2', title: 'Analyze motion', bank: 'S2', term: 'T2', hours: 3, targetS2: false },
+            { id: 'extra', title: 'Evaluate choices', bank: 'ADDITIONAL', term: 'T2', hours: 4 },
+            { id: 'legacy', title: 'Identify tools', bank: 'UNASSIGNED', term: 'T2', hours: 5 }
         ]
     };
 }

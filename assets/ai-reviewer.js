@@ -6,7 +6,9 @@
 function generateContentFingerprint(results) {
     if (!results || !Array.isArray(results) || results.length === 0) return 'empty_exam';
     let rawStr = '';
-    results.forEach(res => {
+    results.forEach((res, resIdx) => {
+        rawStr += JSON.stringify([resIdx, res.assessmentId, res.competencyId, res.competencyIndex,
+            res.competency, res.bank, res.term, res.notes, res.assessmentRoster]);
         const qs = (typeof AppLogic !== 'undefined' && typeof AppLogic.getQuestions === 'function')
             ? AppLogic.getQuestions(res)
             : (Array.isArray(res.questions) ? res.questions : (res.questions?.questions || []));
@@ -48,6 +50,9 @@ const AppReviewSession = {
                     resIdx,
                     qIdx,
                     slotId: res.blueprintSlotIds?.[qIdx] || q.slotId || null,
+                    competencyId: res.competencyId || null,
+                    competencyIndex: res.competencyIndex ?? resIdx,
+                    competencyKey: JSON.stringify([res.assessmentId || null, res.competencyId || null, resIdx]),
                     competency: res.competency || 'General Competency',
                     notes: res.notes || '',
                     hours: res.hours || 1,
@@ -56,6 +61,7 @@ const AppReviewSession = {
 
                 reviewBatchItems.push({
                     item_id: itemId,
+                    competencyKey: JSON.stringify([res.assessmentId || null, res.competencyId || null, resIdx]),
                     competency: res.competency || 'General Competency',
                     teacher_notes: (res.notes && res.notes.trim().length > 0) ? res.notes.trim() : "[NO NOTES SPECIFIED]",
                     question_text: AppLogic.getItemStem(q),
@@ -191,6 +197,7 @@ const AIReviewer = {
                     const validReview = Number.isInteger(review?.independent_best_answer_index)
                         && review.independent_best_answer_index >= 0 && review.independent_best_answer_index <= 3;
                     if (validReview && previous.completedItemIds?.includes(id) && oldItem &&
+                        oldItem.competencyKey === newItem.competencyKey &&
                         oldItem.competency === newItem.competency && oldItem.notes === newItem.notes &&
                         JSON.stringify(oldItem.question) === JSON.stringify(newItem.question)) {
                         session.itemReviewMap[id] = JSON.parse(JSON.stringify(review));
@@ -234,8 +241,8 @@ const AIReviewer = {
             }
 
             // Group pending items by competency (Never mix competencies in a review micro-batch)
-            const firstComp = pendingItems[0].competency;
-            const compPendingItems = pendingItems.filter(item => item.competency === firstComp);
+            const firstComp = pendingItems[0].competencyKey;
+            const compPendingItems = pendingItems.filter(item => item.competencyKey === firstComp);
 
             // Take micro-batch of size session.batchSize (default 2 items)
             const targetBatch = compPendingItems.slice(0, session.batchSize || 2);

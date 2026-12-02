@@ -24,7 +24,7 @@ const AgenticCoordinator = {
         const apiKey = options.apiKey || (typeof state !== 'undefined' ? state.apiKey : '');
 
         // 1. Create underlying deterministic session & blueprint via AppSession
-        const session = AppSession.createSession(subject, targetCompetencies, totalExamItems, category, examTitle, model, thinkingLevel);
+        const session = AppSession.createSession(subject, targetCompetencies, totalExamItems, category, examTitle, model, thinkingLevel, options.assessmentScope || null);
 
         // 2. Initialize Agentic Coordinator State
         const coordinatorState = {
@@ -93,6 +93,9 @@ const AgenticCoordinator = {
         if (!this.activeSession) throw new Error("No active Agentic Coordinator session.");
 
         const session = this.activeSession;
+        const appSession = AppSession.loadSavedSession();
+        if (session.appSessionId !== appSession?.sessionId) throw new Error('The coordinator and exam blueprint belong to different sessions. Drafts were preserved.');
+        AppSession.validateBlueprintCoverage(appSession);
         this.isExecuting = true;
 
         if (options.apiKey) session.apiKey = options.apiKey;
@@ -246,6 +249,7 @@ const AgenticCoordinator = {
     async executeGenerateMicroBatch(session, onThrottled, onProgress = () => {}) {
         const appSess = AppSession.loadSavedSession();
         if (!appSess) throw new Error("No active AppSession found for micro-batch generation.");
+        AppSession.validateBlueprintCoverage(appSess);
 
         const pendingSlots = appSess.blueprintSlots.filter(s => s.status !== 'ACCEPTED');
         if (pendingSlots.length === 0) return;
@@ -296,7 +300,7 @@ const AgenticCoordinator = {
                     if (slotObj) {
                         const val = AppLogic.validateBlueprintQuestion(qItem, slotObj);
                         if (val.isValid) {
-                            slotObj.acceptedQuestion = qItem;
+                            slotObj.acceptedQuestion = AppSession.bindQuestionToSlot(qItem, slotObj);
                             slotObj.status = 'ACCEPTED';
                         }
                     }
@@ -394,7 +398,8 @@ const AgenticCoordinator = {
             const slotObj = origMeta?.slotId
                 ? appSess.blueprintSlots.find(slot => slot.slotId === origMeta.slotId)
                 : origMeta && appSess.blueprintSlots.filter(slot =>
-                    slot.status === 'ACCEPTED' && slot.competencyTitle === origMeta.competency)[origMeta.qIdx];
+                    slot.status === 'ACCEPTED' && slot.competencyIndex === origMeta.competencyIndex &&
+                    slot.competencyId === origMeta.competencyId)[origMeta.qIdx];
             if (!origMeta || !slotObj) {
                 const message = `Repair ${index + 1}/${total} could not locate question ${itemId}. Draft preserved; repair stopped.`;
                 publish('REPAIR_FAILED', message, index, index + 1, 0, itemId);
@@ -438,7 +443,7 @@ const AgenticCoordinator = {
                     continue;
                 }
 
-                slotObj.acceptedQuestion = repairedQ;
+                slotObj.acceptedQuestion = AppSession.bindQuestionToSlot(repairedQ, slotObj);
                 // Progress rendering may reload the session from storage while AI is pending.
                 // Persist the blueprint copy that actually received this revision.
                 AppSession.activeSession = appSess;
@@ -474,6 +479,7 @@ const AgenticCoordinator = {
     buildResultsSnapshotFromBlueprint() {
         const appSess = AppSession.loadSavedSession();
         if (!appSess || !Array.isArray(appSess.blueprintSlots)) return [];
+        AppSession.validateBlueprintCoverage(appSess);
 
         const compMap = new Map();
 
@@ -483,6 +489,7 @@ const AgenticCoordinator = {
                 const key = slot.competencyIndex;
                 if (!compMap.has(key)) {
                     compMap.set(key, {
+                        ...AppSession.getResultMetadata(appSess, slot.competencyIndex),
                         competency: title,
                         competencyId: slot.competencyId,
                         competencyIndex: key,
@@ -511,47 +518,10 @@ const AgenticCoordinator = {
             throw new Error('Cannot verify final competency coverage without the active exam blueprint.');
         }
 
-        const expectedByCompetency = new Map();
-        appSess.blueprintSlots.forEach(slot => {
-            if (!Number.isInteger(slot.competencyIndex)) {
-                throw new Error('The exam blueprint is missing a competency identity. Please restart generation.');
-            }
-            if (slot.status !== 'ACCEPTED' || !slot.acceptedQuestion) {
-                throw new Error(`Competency "${slot.competencyTitle}" still has an unfinished question slot.`);
-            }
-            if (!expectedByCompetency.has(slot.competencyIndex)) expectedByCompetency.set(slot.competencyIndex, []);
-            expectedByCompetency.get(slot.competencyIndex).push(slot.slotId);
-        });
-
-        if (results.length !== expectedByCompetency.size) {
-            throw new Error(`Final exam has ${results.length} competency groups, but its blueprint requires ${expectedByCompetency.size}. No exam was finalized.`);
+        if (appSess.blueprintSlots.some(slot => slot.status !== 'ACCEPTED' || !slot.acceptedQuestion)) {
+            throw new Error('The exam still has unfinished question slots. Its draft was preserved.');
         }
-
-        const actualByCompetency = new Map();
-        results.forEach(result => {
-            if (!Number.isInteger(result.competencyIndex) || actualByCompetency.has(result.competencyIndex)) {
-                throw new Error('Final exam groups are missing or duplicating competency identities. No exam was finalized.');
-            }
-            const questions = AppLogic.getQuestions(result);
-            const ids = questions.map((question, index) => question.slotId || result.blueprintSlotIds?.[index]).filter(Boolean);
-            actualByCompetency.set(result.competencyIndex, ids);
-        });
-
-        expectedByCompetency.forEach((expectedSlotIds, competencyIndex) => {
-            const actualSlotIds = actualByCompetency.get(competencyIndex);
-            if (!actualSlotIds || actualSlotIds.length !== expectedSlotIds.length ||
-                expectedSlotIds.some(slotId => !actualSlotIds.includes(slotId))) {
-                const title = appSess.blueprintSlots.find(slot => slot.competencyIndex === competencyIndex)?.competencyTitle || `#${competencyIndex + 1}`;
-                throw new Error(`Final exam does not contain all planned questions for competency "${title}". No exam was finalized.`);
-            }
-        });
-
-        const generatedItems = Array.from(actualByCompetency.values()).reduce((sum, ids) => sum + ids.length, 0);
-        if (generatedItems !== appSess.totalRequestedItems) {
-            throw new Error(`Final exam contains ${generatedItems} questions; the blueprint requires ${appSess.totalRequestedItems}. No exam was finalized.`);
-        }
-
-        return { competencyCount: expectedByCompetency.size, itemCount: generatedItems };
+        return AppSession.validateResultCoverage(appSess, results);
     },
 
     recordAction(action, reason) {

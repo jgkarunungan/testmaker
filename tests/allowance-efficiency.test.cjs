@@ -82,7 +82,7 @@ test('generation uses six items, backs down after truncation and preserves slot 
     const e = engine();
     e.run(`
         AgenticCoordinator.createSession({ name: 'Science' }, [
-            { title: 'Evaluate choices', hours: 1 }
+            { id: 'evaluate', title: 'Evaluate choices', hours: 1 }
         ], 100, 'B', 'Exam', { apiKey: 'fake', selectedModel: 'test-model' });
         const batches = [];
         const events = [];

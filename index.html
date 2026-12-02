@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.15 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.16 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.15"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.15"></script>
-    <script src="assets/ai-core.js?v=1.5.15"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.15"></script>
-    <script src="assets/app-session.js?v=1.5.15"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.15"></script>
-    <script src="assets/app-state.js?v=1.5.15"></script>
-    <script src="assets/app-ui.js?v=1.5.15"></script>
-    <script src="assets/firebase-sync.js?v=1.5.15"></script>
+    <script src="assets/app-logic.js?v=1.5.16"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.16"></script>
+    <script src="assets/ai-core.js?v=1.5.16"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.16"></script>
+    <script src="assets/app-session.js?v=1.5.16"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.16"></script>
+    <script src="assets/app-state.js?v=1.5.16"></script>
+    <script src="assets/app-ui.js?v=1.5.16"></script>
+    <script src="assets/firebase-sync.js?v=1.5.16"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.15</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.16</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.15</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.16</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.15';
+        const APP_VERSION = 'v1.5.16';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -2411,6 +2411,7 @@
         let activeGenerationSubId = null;
         let activeGenerationTermKey = 'T1';
         let activeGenerationTarget = 'S1';
+        let activeGenerationCompetencies = null;
 
         function generateAssessmentFromBox(subId, termKey, assessmentType) {
             const subject = state.subjects.find(s => s.id === subId && s.schoolYearId === state.currentSchoolYearId);
@@ -2444,11 +2445,26 @@
             const totalItemsInput = document.getElementById('total-items');
             if (totalItemsInput) totalItemsInput.value = getAssessmentItemCount(subject, termKey, assessmentType);
             const targetComps = AppLogic.getAssessmentCompetencies(subject, termKey, assessmentType);
+            activeGenerationCompetencies = JSON.parse(JSON.stringify(targetComps));
 
             const totalHours = targetComps.reduce((sum, c) => sum + (parseInt(c.hours, 10) || 1), 0);
             const scopeText = document.getElementById('setup-modal-scope-text');
             if (scopeText) {
                 scopeText.innerText = `${targetComps.length} Competencies (${totalHours} Teaching Hours) configured for this assessment.`;
+                let list = document.getElementById('setup-competency-roster');
+                if (!list) {
+                    list = document.createElement('ol');
+                    list.id = 'setup-competency-roster';
+                    list.className = 'list-decimal pl-5 mt-2 space-y-1 max-h-36 overflow-y-auto text-xs';
+                    scopeText.parentElement.appendChild(list);
+                }
+                list.replaceChildren();
+                targetComps.forEach(comp => {
+                    const item = document.createElement('li');
+                    const bankName = { S1: 'Summative 1', S2: 'Summative 2', ADDITIONAL: 'Term additional', TERM: 'Term additional' }[comp.bank] || 'Unassigned';
+                    item.textContent = bankName + ': ' + (comp.title || '[Untitled competency]');
+                    list.appendChild(item);
+                });
             }
 
             const modal = document.getElementById('assessment-setup-modal');
@@ -3280,7 +3296,14 @@
             if (!subject) return;
 
             const termKey = activeGenerationTermKey;
-            const targetComps = AppLogic.getAssessmentCompetencies(subject, termKey, activeGenerationTarget);
+            const currentComps = AppLogic.getAssessmentCompetencies(subject, termKey, activeGenerationTarget);
+            if (!activeGenerationCompetencies || JSON.stringify(currentComps) !== JSON.stringify(activeGenerationCompetencies)) {
+                generateAssessmentFromBox(subject.id, termKey, activeGenerationTarget);
+                alert('Competency coverage changed while setup was open. Review the refreshed list before generating.');
+                return;
+            }
+            const targetComps = JSON.parse(JSON.stringify(activeGenerationCompetencies));
+            const assessmentScope = { termKey, target: activeGenerationTarget };
 
             if (targetComps.length === 0) {
                 alert(activeGenerationTarget === 'TERM'
@@ -3324,31 +3347,11 @@
             try {
                 const previousCoordinator = AgenticCoordinator.loadSavedSession();
                 const previousAppSession = AppSession.loadSavedSession();
-                const selectedRoster = new Set(targetComps.map(comp => comp.id
-                    ? `id:${comp.id}`
-                    : `title:${comp.title || ''}`));
-                const savedRoster = new Map();
-                (previousAppSession?.blueprintSlots || []).forEach(slot => {
-                    if (!savedRoster.has(slot.competencyIndex)) {
-                        savedRoster.set(slot.competencyIndex, slot.competencyId
-                            ? `id:${slot.competencyId}`
-                            : `title:${slot.competencyTitle || ''}`);
-                    }
-                });
                 const reusableEscalatedDraft = previousCoordinator?.stepState === 'ESCALATED' &&
-                    previousCoordinator.subjectName === subject.name &&
-                    previousCoordinator.examTitle === examTitle &&
-                    previousCoordinator.category === category &&
-                    previousCoordinator.totalItems === totalExamItems &&
-                    previousAppSession?.subjectName === subject.name &&
-                    previousAppSession.examTitle === examTitle &&
-                    previousAppSession.category === category &&
-                    previousAppSession.totalRequestedItems === totalExamItems &&
-                    Array.isArray(previousAppSession.blueprintSlots) &&
-                    previousAppSession.blueprintSlots.length > 0 &&
-                    previousAppSession.blueprintSlots.every(slot => slot.status === 'ACCEPTED' && slot.acceptedQuestion) &&
-                    savedRoster.size === selectedRoster.size &&
-                    Array.from(selectedRoster).every(key => Array.from(savedRoster.values()).includes(key));
+                    previousCoordinator.appSessionId === previousAppSession?.sessionId &&
+                    AppSession.matchesSelectedCoverage(previousAppSession, subject, targetComps,
+                        totalExamItems, category, examTitle, assessmentScope) &&
+                    previousAppSession.blueprintSlots.every(slot => slot.status === 'ACCEPTED' && slot.acceptedQuestion);
 
                 // 2. Resume a matching fully generated draft before starting any new AI requests.
                 const coordSession = reusableEscalatedDraft
@@ -3362,9 +3365,12 @@
                         {
                             apiKey: state.apiKey,
                             selectedModel: state.selectedModel,
-                            thinkingLevel: state.thinkingLevel
+                            thinkingLevel: state.thinkingLevel,
+                            assessmentScope
                         }
                     );
+                const roster = AppSession.validateBlueprintCoverage(AppSession.loadSavedSession());
+                addLog('Coverage locked: ' + roster.length + ' distinct competencies; ' + roster.map(comp => comp.plannedItems).join(' / ') + ' questions in roster order.');
                 if (reusableEscalatedDraft) {
                     addLog('Restoring the matching saved draft; no new Gemini requests will be sent.');
                 }
@@ -3466,11 +3472,16 @@
         }
 
         function showResults(results) {
+            AppLogic.validateAssessmentCoverage(results);
             const savedGenerationSession = AppSession.activeSession || AppSession.loadSavedSession();
             results.forEach((result, resIdx) => {
                 const questions = getQuestionsArray(result);
-                const competencySlots = (savedGenerationSession?.blueprintSlots || []).filter(slot =>
-                    slot.competencyTitle === result.competency && ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status));
+                // Never attach a historical exam to another session merely because titles or stems match.
+                const competencySlots = result.assessmentId === savedGenerationSession?.sessionId && result.assessmentId
+                    ? (savedGenerationSession.blueprintSlots || []).filter(slot =>
+                        slot.competencyId === result.competencyId && slot.competencyIndex === result.competencyIndex &&
+                        ['ACCEPTED', 'TEACHER_REVIEW'].includes(slot.status))
+                    : [];
                 const matchedSlotIds = new Set();
                 questions.forEach((question, index) => {
                     if (!question.slotId && result.blueprintSlotIds?.[index]) {
@@ -3745,6 +3756,7 @@
                     const updatedItem = JSON.parse(result.text);
                     const prevAnswerIdx = questionItem ? questionItem.answer_index : undefined;
                     AppLogic.balanceSingleItem(updatedItem, prevAnswerIdx);
+                    AppSession.bindQuestionToSlot(updatedItem, questionItem);
                     // Update internal data
                     questions[qIdx] = updatedItem;
                     // Re-render to show changes (and maintain numbering)
@@ -3918,7 +3930,8 @@
             lastGeneratedResults.forEach((result, resIdx) => getQuestionsArray(result).forEach((question, qIdx) => {
                 if (question.slotId) displayedQuestions.set(question.slotId, { question, resIdx, qIdx });
             }));
-            const canUseBlueprint = !!(session && Array.isArray(session.blueprintSlots)) &&
+            const canUseBlueprint = !!(session?.competencyRoster &&
+                lastGeneratedResults?.[0]?.assessmentId === session.sessionId && Array.isArray(session.blueprintSlots)) &&
                 selectedSlotIds.every(slotId => {
                     const slot = session.blueprintSlots.find(item =>
                         item.slotId === slotId && ['ACCEPTED', 'TEACHER_REVIEW'].includes(item.status) && item.acceptedQuestion);
@@ -3952,7 +3965,10 @@
                 return {
                     slotId,
                     globalSlotIndex: selectedIndex,
-                    competencyIndex: source.resIdx,
+                    competencyIndex: source.result.competencyIndex ?? source.resIdx,
+                    competencyId: source.result.competencyId || null,
+                    bank: source.result.bank || null,
+                    term: source.result.term || null,
                     competencyTitle,
                     notes: source.result.notes || '',
                     hours: source.result.hours || 1,
@@ -3999,7 +4015,7 @@
             try {
                 const levelGroups = new Map();
                 targetSlots.forEach(slot => {
-                    const key = slot.competencyTitle + '|' + slot.plannedBloomLevel;
+                    const key = AppSession.getCompetencyGroupingKey(slot) + '|' + slot.plannedBloomLevel;
                     if (!levelGroups.has(key)) levelGroups.set(key, []);
                     levelGroups.get(key).push(slot);
                 });
@@ -4148,6 +4164,7 @@
             const statusMsg = document.getElementById('review-progress-text') || document.getElementById('manual-regeneration-progress') || document.getElementById('exam-regeneration-progress') || document.getElementById('dash-status-message');
 
             try {
+                AppSession.validateResultCoverage(session, lastGeneratedResults);
                 // Automatic repair can correct a verified answer key. Manual regeneration respects only the user's selection.
                 const keyCorrectionsCount = isUserSelectedRegeneration
                     ? 0
@@ -4188,7 +4205,7 @@
                 // Stage C: Group slots by competency/Bloom and generate replacement candidates
                 const levelGroupMap = new Map();
                 pendingSlots.forEach(slot => {
-                    const key = `${slot.competencyTitle}|${slot.plannedBloomLevel}`;
+                    const key = AppSession.getCompetencyGroupingKey(slot) + '|' + slot.plannedBloomLevel;
                     if (!levelGroupMap.has(key)) levelGroupMap.set(key, []);
                     levelGroupMap.get(key).push(slot);
                 });
@@ -4443,6 +4460,7 @@
 
         function downloadJSON(data, filename) {
             if (!data) return;
+            AppLogic.validateAssessmentCoverage(data);
             const subjectName = data[0]?.subjectName || 'Subject';
             const examTitle = data[0]?.examTitle || 'Assessment';
             const category = data[0]?.category || 'A';
@@ -4493,6 +4511,7 @@
         }
 
         function addToHistory(results, category, importedSubjectName = null) {
+            AppLogic.validateAssessmentCoverage(results);
             const currentSubject = state.subjects.find(s => s.id === state.currentSubjectId);
             const clonedData = JSON.parse(JSON.stringify(results));
             const historyItem = {
@@ -4637,7 +4656,8 @@
                     category,
                     examTitle,
                     lockedModel,
-                    lockedThinkingLevel
+                    lockedThinkingLevel,
+                    { termKey: state.currentTerm, target }
                 );
 
                 openGenerationDashboardModal();
@@ -4736,6 +4756,12 @@
                 return;
             }
 
+            try {
+                AppSession.validateBlueprintCoverage(session);
+            } catch (error) {
+                alert(error.message);
+                return;
+            }
             let systemPromptJson;
             try {
                 systemPromptJson = JSON.parse(state.systemPrompt.trim());
@@ -4755,7 +4781,7 @@
                 // Pick first pending slot and group pending slots by competency AND planned Bloom level
                 const firstPendingSlot = pendingSlots[0];
                 const levelPendingSlots = pendingSlots.filter(s =>
-                    s.competencyTitle === firstPendingSlot.competencyTitle &&
+                    s.competencyIndex === firstPendingSlot.competencyIndex &&
                     s.plannedBloomLevel === firstPendingSlot.plannedBloomLevel
                 );
 

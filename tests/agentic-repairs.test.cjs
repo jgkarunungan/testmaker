@@ -27,11 +27,11 @@ function harness() {
                 cognitive_level: 'Remembering', rationale: 'Explanation' };
         }
         AgenticCoordinator.createSession({ name: 'Science' }, [
-            { title: 'First competency', hours: 5 },
-            { title: 'Second competency', hours: 1 }
+            { id: 'first', title: 'First competency', hours: 5 },
+            { id: 'second', title: 'Second competency', hours: 1 }
         ], 6, 'A', 'Exam', { apiKey: 'test-key', selectedModel: 'test-model' });
         AppSession.activeSession.blueprintSlots.forEach((slot, index) => {
-            slot.acceptedQuestion = question('Original ' + index);
+            slot.acceptedQuestion = AppSession.bindQuestionToSlot(question('Original ' + index), slot);
             slot.status = 'ACCEPTED';
         });
         AppSession.saveSession();

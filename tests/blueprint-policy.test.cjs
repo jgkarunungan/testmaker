@@ -50,7 +50,7 @@ test('term coverage keeps S1, S2 and term-only bank order without changing withi
     ] }, 'T1', 'TERM').map(c => c.id)`), ['s1a', 's1b', 's2a', 's2b', 'extra1', 'extra2']);
 });
 
-test('ceilings constrain generation; impossible category ratios are explained before AI calls', () => {
+test('ceilings constrain generation and redistribute weight only within permitted levels', () => {
     const e = engine();
     e.run(`const comps = [
         { title: 'Explain forces', hours: 1 },
@@ -58,8 +58,9 @@ test('ceilings constrain generation; impossible category ratios are explained be
     ]; const plan = AppSession.createBlueprint(comps, 100, 'B');`);
     assert.ok(e.json('plan.slots.filter(s => s.competencyIndex === 0).map(s => s.plannedBloomLevel)')
         .every(level => ['Remembering', 'Understanding'].includes(level)));
-    assert.throws(() => e.run(`AppSession.createBlueprint([{ title: 'Identify facts', hours: 1 }], 20, 'B')`),
-        /Cannot meet Category B/);
+    const rememberingOnly = e.json(`AppSession.createBlueprint([{ title: 'Identify facts', hours: 1 }], 20, 'B').slots`);
+    assert.equal(rememberingOnly.length, 20);
+    assert.ok(rememberingOnly.every(slot => slot.plannedBloomLevel === 'Remembering'));
     assert.equal(e.run("AppLogic.getCompetencyCeiling({ title: 'Explain forces', cognitiveCeiling: 'Analyzing' })"), 'Analyzing');
 });
 
@@ -77,7 +78,7 @@ test('generation rejects wrong cognitive levels rather than changing their label
     const e = engine();
     e.run(`
         const session = AgenticCoordinator.createSession({ name: 'Science' },
-            [{ title: 'Evaluate choices', hours: 1 }], 10, 'B', 'Exam', { apiKey: 'fake' });
+            [{ id: 'evaluate', title: 'Evaluate choices', hours: 1 }], 10, 'B', 'Exam', { apiKey: 'fake' });
         callGenerateMCQMicroBatch = async () => ({ success: true, text: JSON.stringify({
             questions: [{ question: 'A question', options: ['A', 'B', 'C', 'D'],
                 answer_index: 0, cognitive_level: 'Evaluating' }]
@@ -98,7 +99,7 @@ test('identically named competencies remain separate and in blueprint order', ()
             { id: 's2', title: 'Evaluate choices', hours: 1 }
         ], 20, 'B', 'Exam', { apiKey: 'fake' });
         AppSession.activeSession.blueprintSlots.forEach(slot => {
-            slot.status = 'ACCEPTED'; slot.acceptedQuestion = { cognitive_level: slot.plannedBloomLevel };
+            slot.status = 'ACCEPTED'; slot.acceptedQuestion = AppSession.bindQuestionToSlot({ cognitive_level: slot.plannedBloomLevel }, slot);
         });
         AppSession.saveSession();
     `);

@@ -11,7 +11,7 @@ const AppLogic = {
         slots.forEach(slot => {
             const key = slot.competencyIndex + ':' + slot.plannedBloomLevel;
             generationGroups.set(key, (generationGroups.get(key) || 0) + 1);
-            const reviewKey = slot.competencyTitle;
+            const reviewKey = slot.competencyIndex;
             reviewGroups.set(reviewKey, (reviewGroups.get(reviewKey) || 0) + 1);
         });
         const generation = [...generationGroups.values()].reduce((sum, count) => sum + Math.ceil(count / 6), 0);
@@ -252,7 +252,52 @@ const AppLogic = {
         return { lots: counts[0], analyzing: counts[1], evaluating: counts[2] };
     },
 
+    // Historical exams remain readable; new exams carry the original selected roster.
+    validateAssessmentCoverage(results) {
+        if (!Array.isArray(results) || !results.length) throw new Error('No assessment results are available.');
+        const hasRoster = results.some(result => result.assessmentId || result.assessmentRoster);
+        if (!hasRoster) return { verified: false };
+        const roster = results[0].assessmentRoster;
+        if (!Array.isArray(roster) || !roster.length || results.length !== roster.length) {
+            throw new Error('Competency coverage is incomplete: the exam must contain one group for each selected competency.');
+        }
+        const manifest = JSON.stringify(roster);
+        const seenIds = new Set();
+        const seenSlots = new Set();
+        let itemCount = 0;
+        roster.forEach((entry, index) => {
+            const result = results[index];
+            if (entry.competencyIndex !== index || !entry.competencyId || seenIds.has(entry.competencyId) ||
+                !Number.isInteger(entry.plannedItems) || entry.plannedItems < 1 ||
+                JSON.stringify(result.assessmentRoster) !== manifest ||
+                !result.assessmentId || result.assessmentId !== results[0].assessmentId ||
+                result.subjectId !== results[0].subjectId || result.schoolYearId !== results[0].schoolYearId ||
+                JSON.stringify(result.assessmentScope) !== JSON.stringify(results[0].assessmentScope) ||
+                result.competencyId !== entry.competencyId || result.competencyIndex !== index ||
+                result.competency !== entry.competencyTitle || result.bank !== entry.bank ||
+                result.term !== entry.term || result.hours !== entry.hours || result.plannedItems !== entry.plannedItems) {
+                throw new Error('A competency group has been merged, duplicated, reordered, or relabelled. The exam was preserved for investigation.');
+            }
+            seenIds.add(entry.competencyId);
+            const questions = this.getQuestions(result);
+            if (questions.length !== entry.plannedItems) {
+                throw new Error('The item count for competency "' + entry.competencyTitle + '" does not match its original allocation.');
+            }
+            questions.forEach(question => {
+                if (!question.slotId || seenSlots.has(question.slotId) ||
+                    question.competencyId !== entry.competencyId || question.competencyIndex !== index ||
+                    question.competencyTitle !== entry.competencyTitle || question.bank !== entry.bank || question.term !== entry.term) {
+                    throw new Error('A question is duplicated or assigned to the wrong competency.');
+                }
+                seenSlots.add(question.slotId);
+                itemCount++;
+            });
+        });
+        return { verified: true, competencyCount: roster.length, itemCount };
+    },
+
     generateTOSCSV(results, subjectName, category) {
+        this.validateAssessmentCoverage(results);
         const totalHours = results.reduce((sum, res) => sum + (parseFloat(res.hours) || 0), 0);
         const status = results[0]?.assessmentStatus || 'Complete';
         const totalRequested = results[0]?.totalRequested;

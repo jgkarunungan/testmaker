@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.5.15');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.5.16');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -126,12 +126,23 @@ async function main() {
             window.smokeSession = null;
             window.smokeAlerts = [];
             window.alert = message => smokeAlerts.push(message);
-            AgenticCoordinator.createSession = (subject, comps, count) => {
+            const originalSetupCreate = AgenticCoordinator.createSession;
+            AgenticCoordinator.createSession = function(subject, comps, count, ...args) {
                 smokeSession = { subject: subject.id, ids: comps.map(c => c.id), count };
-                return {};
+                return originalSetupCreate.call(this, subject, comps, count, ...args);
             };
-            AgenticCoordinator.runCoordinatorLoop = async () => {};
-            AgenticCoordinator.buildResultsSnapshotFromBlueprint = () => [];
+            AgenticCoordinator.runCoordinatorLoop = async () => {
+                AppSession.activeSession.blueprintSlots.forEach(slot => {
+                    slot.status = 'ACCEPTED';
+                    slot.acceptedQuestion = AppSession.bindQuestionToSlot({
+                        stimulus: 'A brief context.', stem: 'Question ' + slot.slotId,
+                        options: ['First', 'Second', 'Third', 'Fourth'], answer_index: 0,
+                        cognitive_level: slot.plannedBloomLevel, rationale: 'Explanation'
+                    }, slot);
+                });
+                AppSession.saveSession();
+                AgenticCoordinator.activeSession.stepState = 'COMPLETED';
+            };
             document.querySelector('button[onclick*="generateAssessmentFromBox"][onclick*="TERM"]').click();
         `);
         assert.equal(await evaluate("document.getElementById('total-items').value"), '32');
@@ -159,7 +170,7 @@ async function main() {
             AgenticCoordinator.createSession = function(...args) {
                 const session = originalCreateSession.apply(this, args);
                 AppSession.activeSession.blueprintSlots.forEach((slot, index) => {
-                    slot.acceptedQuestion = makeSmokeQuestion('Original ' + index);
+                    slot.acceptedQuestion = AppSession.bindQuestionToSlot(makeSmokeQuestion('Original ' + index), slot);
                     slot.status = 'ACCEPTED';
                 });
                 AppSession.saveSession();

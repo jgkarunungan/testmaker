@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.5.14 — Bounded Agentic System</title>
+    <title>TestMaker AI v1.5.15 — Bounded Agentic System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.5.14"></script>
-    <script src="assets/ai-scheduler.js?v=1.5.14"></script>
-    <script src="assets/ai-core.js?v=1.5.14"></script>
-    <script src="assets/ai-reviewer.js?v=1.5.14"></script>
-    <script src="assets/app-session.js?v=1.5.14"></script>
-    <script src="assets/agentic-coordinator.js?v=1.5.14"></script>
-    <script src="assets/app-state.js?v=1.5.14"></script>
-    <script src="assets/app-ui.js?v=1.5.14"></script>
-    <script src="assets/firebase-sync.js?v=1.5.14"></script>
+    <script src="assets/app-logic.js?v=1.5.15"></script>
+    <script src="assets/ai-scheduler.js?v=1.5.15"></script>
+    <script src="assets/ai-core.js?v=1.5.15"></script>
+    <script src="assets/ai-reviewer.js?v=1.5.15"></script>
+    <script src="assets/app-session.js?v=1.5.15"></script>
+    <script src="assets/agentic-coordinator.js?v=1.5.15"></script>
+    <script src="assets/app-state.js?v=1.5.15"></script>
+    <script src="assets/app-ui.js?v=1.5.15"></script>
+    <script src="assets/firebase-sync.js?v=1.5.15"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -110,7 +110,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.14</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.5.15</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -275,7 +275,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.14</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.5.15</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -1211,7 +1211,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.5.14';
+        const APP_VERSION = 'v1.5.15';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -3322,27 +3322,61 @@
             };
 
             try {
-                // 2. Initialize Agentic Coordinator Session
-                const coordSession = AgenticCoordinator.createSession(
-                    subject,
-                    targetComps,
-                    totalExamItems,
-                    category,
-                    examTitle,
-                    {
-                        apiKey: state.apiKey,
-                        selectedModel: state.selectedModel,
-                        thinkingLevel: state.thinkingLevel
+                const previousCoordinator = AgenticCoordinator.loadSavedSession();
+                const previousAppSession = AppSession.loadSavedSession();
+                const selectedRoster = new Set(targetComps.map(comp => comp.id
+                    ? `id:${comp.id}`
+                    : `title:${comp.title || ''}`));
+                const savedRoster = new Map();
+                (previousAppSession?.blueprintSlots || []).forEach(slot => {
+                    if (!savedRoster.has(slot.competencyIndex)) {
+                        savedRoster.set(slot.competencyIndex, slot.competencyId
+                            ? `id:${slot.competencyId}`
+                            : `title:${slot.competencyTitle || ''}`);
                     }
-                );
+                });
+                const reusableEscalatedDraft = previousCoordinator?.stepState === 'ESCALATED' &&
+                    previousCoordinator.subjectName === subject.name &&
+                    previousCoordinator.examTitle === examTitle &&
+                    previousCoordinator.category === category &&
+                    previousCoordinator.totalItems === totalExamItems &&
+                    previousAppSession?.subjectName === subject.name &&
+                    previousAppSession.examTitle === examTitle &&
+                    previousAppSession.category === category &&
+                    previousAppSession.totalRequestedItems === totalExamItems &&
+                    Array.isArray(previousAppSession.blueprintSlots) &&
+                    previousAppSession.blueprintSlots.length > 0 &&
+                    previousAppSession.blueprintSlots.every(slot => slot.status === 'ACCEPTED' && slot.acceptedQuestion) &&
+                    savedRoster.size === selectedRoster.size &&
+                    Array.from(selectedRoster).every(key => Array.from(savedRoster.values()).includes(key));
 
-                if (coordSession.estimatedInitialRequests) {
+                // 2. Resume a matching fully generated draft before starting any new AI requests.
+                const coordSession = reusableEscalatedDraft
+                    ? previousCoordinator
+                    : AgenticCoordinator.createSession(
+                        subject,
+                        targetComps,
+                        totalExamItems,
+                        category,
+                        examTitle,
+                        {
+                            apiKey: state.apiKey,
+                            selectedModel: state.selectedModel,
+                            thinkingLevel: state.thinkingLevel
+                        }
+                    );
+                if (reusableEscalatedDraft) {
+                    addLog('Restoring the matching saved draft; no new Gemini requests will be sent.');
+                }
+
+                if (!reusableEscalatedDraft && coordSession.estimatedInitialRequests) {
                     const estimate = coordSession.estimatedInitialRequests;
                     addLog(`Estimated initial AI requests: ${estimate.total} (${estimate.generation} generation + ${estimate.review} review). Repairs and retries are extra. Generation batches: up to 6; re-review: changed questions only.`);
                 }
 
                 // 3. Run Agentic Coordinator Decision Loop with Live HUD Updates
-                await AgenticCoordinator.runCoordinatorLoop({
+                if (!reusableEscalatedDraft) {
+                    await AgenticCoordinator.runCoordinatorLoop({
                     apiKey: state.apiKey,
                     onProgress: (stepState, action, reason, session, progress) => {
                         const stepElem = document.getElementById('agentic-step-label');
@@ -3370,7 +3404,8 @@
                         const status = document.getElementById('agentic-status-message');
                         if (status) status.innerText = message;
                     }
-                });
+                    });
+                }
 
                 // 4. Render only when every blueprint slot and competency is represented.
                 const reviewEscalated = coordSession.stepState === 'ESCALATED';

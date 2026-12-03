@@ -3,20 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TestMaker AI v1.6.4 — ChatGPT Prompt Workspace</title>
+    <title>TestMaker AI v1.7.0 — ChatGPT Prompt Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="assets/app-logic.js?v=1.6.4"></script>
-    <script src="assets/ai-scheduler.js?v=1.6.4"></script>
-    <script src="assets/ai-core.js?v=1.6.4"></script>
-    <script src="assets/ai-reviewer.js?v=1.6.4"></script>
-    <script src="assets/app-session.js?v=1.6.4"></script>
-    <script src="assets/agentic-coordinator.js?v=1.6.4"></script>
-    <script src="assets/prompt-workflow.js?v=1.6.4"></script>
-    <script src="assets/app-state.js?v=1.6.4"></script>
-    <script src="assets/app-ui.js?v=1.6.4"></script>
-    <script src="assets/firebase-sync.js?v=1.6.4"></script>
-    <script src="assets/exam-docx.js?v=1.6.4"></script>
-    <script src="assets/tos-xlsx.js?v=1.6.4"></script>
+    <script src="assets/app-logic.js?v=1.7.0"></script>
+    <script src="assets/ai-scheduler.js?v=1.7.0"></script>
+    <script src="assets/ai-core.js?v=1.7.0"></script>
+    <script src="assets/ai-reviewer.js?v=1.7.0"></script>
+    <script src="assets/app-session.js?v=1.7.0"></script>
+    <script src="assets/agentic-coordinator.js?v=1.7.0"></script>
+    <script src="assets/prompt-workflow.js?v=1.7.0"></script>
+    <script src="assets/app-state.js?v=1.7.0"></script>
+    <script src="assets/app-ui.js?v=1.7.0"></script>
+    <script src="assets/firebase-sync.js?v=1.7.0"></script>
+    <script src="assets/exam-docx.js?v=1.7.0"></script>
+    <script src="assets/tos-xlsx.js?v=1.7.0"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -113,7 +113,7 @@
                 </h1>
                 <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block mt-0.5">Assessment Authoring</span>
             </div>
-            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.6.4</span>
+            <span class="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200/80 text-[10px] font-bold rounded-full shadow-2xs">v1.7.0</span>
         </div>
 
         <div class="p-4 border-b border-slate-100">
@@ -254,7 +254,7 @@
 
                 <div class="flex items-center gap-2">
                     <button id="add-term-btn" onclick="addTermBox()" class="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
-                        <i class="fas fa-plus"></i> Add Term Box
+                        <i class="fas fa-plus"></i> Add Period
                     </button>
                     <button id="edit-subject-btn" onclick="openEditSubjectModal(state.currentSubjectId)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 rounded-xl text-xs font-semibold transition-all cursor-pointer">
                         <i class="fas fa-edit mr-1 text-teal-600"></i> Edit
@@ -279,7 +279,7 @@
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         System Configuration
-                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.6.4</span>
+                        <span class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold rounded-full">v1.7.0</span>
                     </h3>
                     <p class="text-slate-400 text-sm">Gemini API Key, Global Instructions & Bounded Agentic Settings.</p>
                 </div>
@@ -769,11 +769,20 @@
 
     <!-- Add Subject Modal -->
     <div id="subject-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[70] backdrop-blur-sm p-4">
-        <div class="glass w-full max-w-md p-8 rounded-3xl border-slate-700 shadow-2xl">
+        <div class="glass w-full max-w-md max-h-[90vh] overflow-y-auto p-8 rounded-3xl border-slate-700 shadow-2xl">
             <h3 class="text-xl font-bold text-white mb-2">Create New Subject</h3>
-            <p class="text-slate-400 text-xs mb-6">Set subject details and select its initial term.</p>
+            <p class="text-slate-400 text-xs mb-6">Choose a curriculum model first, then set subject details and the starting period.</p>
 
-            <div class="space-y-4">
+            <div class="mb-4">
+                <label for="new-subject-curriculum" class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Curriculum Model</label>
+                <select id="new-subject-curriculum" onchange="updateNewSubjectCurriculum()" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-4 text-sm text-white outline-none">
+                    <option value="">Choose a curriculum model…</option>
+                    <option value="trimester">Grade 11 — Three terms</option>
+                    <option value="semester-quarterly">Grade 12 — Two semesters / Four quarters</option>
+                </select>
+                <p id="new-subject-curriculum-description" class="text-xs text-slate-400 mt-2" aria-live="polite">Select a model to continue.</p>
+            </div>
+            <fieldset id="new-subject-details" disabled class="space-y-4">
                 <div>
                     <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Subject Name</label>
                     <input type="text" id="new-subject-name" placeholder="e.g. General Chemistry"
@@ -785,19 +794,17 @@
                            class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-4 text-sm text-white outline-none focus:ring-2 ring-blue-500/20 transition-all">
                 </div>
                 <div>
-                    <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Initial Configured Term</label>
+                    <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Starting Assessment Period</label>
                     <select id="new-subject-initial-term" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-4 text-sm text-blue-300 font-bold outline-none focus:ring-2 ring-blue-500/20 cursor-pointer">
-                        <option value="T1">Term 1 (T1)</option>
-                        <option value="T2">Term 2 (T2)</option>
-                        <option value="T3">Term 3 (T3)</option>
+                        <!-- Populated after choosing the curriculum model. -->
                     </select>
-                    <span class="text-[10px] text-slate-500 mt-1 block">Additional terms can be added later inside the subject workspace.</span>
+                    <span class="text-[10px] text-slate-500 mt-1 block">Additional periods from this model can be added later inside the subject workspace.</span>
                 </div>
-            </div>
+            </fieldset>
 
             <div class="flex justify-end mt-8 gap-3">
                 <button onclick="closeSubjectModal()" class="px-5 py-2 text-slate-400 hover:text-white font-medium text-xs">Cancel</button>
-                <button onclick="confirmAddSubject()" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-500/20 transition-all">
+                <button id="create-subject-btn" disabled onclick="confirmAddSubject()" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
                     Create Subject
                 </button>
             </div>
@@ -807,12 +814,12 @@
     <!-- Add Term Modal -->
     <div id="add-term-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[85] backdrop-blur-sm p-4">
         <div class="glass w-full max-w-md p-8 rounded-3xl border-slate-700 shadow-2xl">
-            <h3 class="text-xl font-bold text-white mb-2">Add Another Term</h3>
-            <p class="text-slate-400 text-xs mb-6">Select an unconfigured term to add to this subject.</p>
+            <h3 class="text-xl font-bold text-white mb-2">Add Assessment Period</h3>
+            <p class="text-slate-400 text-xs mb-6">Select an assessment period from this subject’s curriculum model.</p>
 
             <div class="space-y-4">
                 <div>
-                    <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Select Term to Add</label>
+                    <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1 block">Select Period to Add</label>
                     <select id="unconfigured-term-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-4 text-sm text-indigo-300 font-bold outline-none focus:ring-2 ring-indigo-500/20 cursor-pointer">
                         <!-- Dynamically populated -->
                     </select>
@@ -822,7 +829,7 @@
             <div class="flex justify-end mt-8 gap-3">
                 <button onclick="closeAddTermModal()" class="px-5 py-2 text-slate-400 hover:text-white font-medium text-xs">Cancel</button>
                 <button onclick="confirmAddTerm()" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all">
-                    Add Term
+                    Add Period
                 </button>
             </div>
         </div>
@@ -900,7 +907,7 @@
             </div>
 
             <p class="text-xs text-slate-600 mb-4 font-medium">
-                Select which competency banks will be included when generating the Term Examination:
+                Select which competency banks to include in this period’s examination:
             </p>
 
             <div class="space-y-3 mb-6">
@@ -1271,7 +1278,7 @@
             }, 8000);
         }
 
-        const APP_VERSION = 'v1.6.4';
+        const APP_VERSION = 'v1.7.0';
 
         // Deletion records survive backup recovery and saves from an older open tab.
         function getDeletedSubjectIds() {
@@ -1445,7 +1452,7 @@
                 if (!Array.isArray(sub.competencies)) sub.competencies = [];
 
                 if (!Array.isArray(sub.configuredTerms)) {
-                    const existingTermKeys = [...new Set(sub.competencies.map(c => c.term || 'T1'))].filter(t => t === 'T1' || t === 'T2' || t === 'T3');
+                    const existingTermKeys = [...new Set(sub.competencies.map(c => c.term || 'T1'))].filter(t => AppLogic.getAcademicPeriods(sub).some(period => period.key === t));
                     sub.configuredTerms = existingTermKeys;
                 }
 
@@ -1466,7 +1473,7 @@
                 if (!sub.termExamSources || typeof sub.termExamSources !== 'object') {
                     sub.termExamSources = {};
                 }
-                ['T1', 'T2', 'T3'].forEach(tKey => {
+                AppLogic.getAcademicPeriods(sub).map(period => period.key).forEach(tKey => {
                     if (!sub.termExamSources[tKey]) {
                         sub.termExamSources[tKey] = { includeS1: true, includeS2: true, includeAdditional: true, includeUnassigned: true };
                     }
@@ -1677,12 +1684,12 @@
 
             filteredSubjects.forEach(sub => {
                 const historyCount = (state.history || []).filter(h => h.subjectName === sub.name).length;
-                const termsList = Array.isArray(sub.configuredTerms) && sub.configuredTerms.length > 0 ? sub.configuredTerms : ['T1'];
+                const termsList = Array.isArray(sub.configuredTerms) && sub.configuredTerms.length > 0 ? sub.configuredTerms : [AppLogic.getAcademicPeriods(sub)[0].key];
                 const syObj = state.schoolYears ? state.schoolYears.find(sy => sy.id === sub.schoolYearId) : null;
                 const syName = syObj ? syObj.name : '';
 
                 const termBadges = termsList.map(t => {
-                    const tLabel = t === 'T1' ? 'Term 1' : (t === 'T2' ? 'Term 2' : (t === 'T3' ? 'Term 3' : t));
+                    const tLabel = AppLogic.getPeriodLabel(sub, t);
                     return `<span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-bold">${tLabel}</span>`;
                 }).join(' ');
 
@@ -1693,7 +1700,7 @@
                         <div class="flex justify-between items-start mb-3">
                             <div>
                                 <div class="flex items-center gap-1.5 mb-1">
-                                    <span class="text-[10px] uppercase font-bold text-teal-700 tracking-wider">${sub.gradeLevel || 'Senior High School'}</span>
+                                    <span class="text-[10px] uppercase font-bold text-teal-700 tracking-wider">${sub.gradeLevel || 'Senior High School'} · ${AppLogic.getCurriculum(sub).label}</span>
                                     ${syName ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">${syName}</span>` : ''}
                                 </div>
                                 <h3 class="text-lg font-bold text-slate-900 group-hover:text-teal-700 transition-colors">${sub.name}</h3>
@@ -1741,7 +1748,7 @@
             }
 
             state.currentSubjectId = subId;
-            const termsList = Array.isArray(sub.configuredTerms) && sub.configuredTerms.length > 0 ? sub.configuredTerms : ['T1'];
+            const termsList = Array.isArray(sub.configuredTerms) && sub.configuredTerms.length > 0 ? sub.configuredTerms : [AppLogic.getAcademicPeriods(sub)[0].key];
 
             if (!termsList.includes(state.currentTerm)) {
                 state.currentTerm = termsList[0];
@@ -1797,22 +1804,22 @@
 
             // Ensure configuredTerms array exists
             if (!Array.isArray(subject.configuredTerms) || subject.configuredTerms.length === 0) {
-                subject.configuredTerms = ['T1'];
+                subject.configuredTerms = [AppLogic.getAcademicPeriods(subject)[0].key];
             }
 
             // Configure Add Term Box button in top header
             const addTermBtn = document.getElementById('add-term-btn');
             if (addTermBtn) {
-                const allTerms = ['T1', 'T2', 'T3'];
+                const allTerms = AppLogic.getAcademicPeriods(subject).map(period => period.key);
                 const unconfigured = allTerms.filter(t => !subject.configuredTerms.includes(t));
                 if (unconfigured.length === 0) {
                     addTermBtn.disabled = true;
                     addTermBtn.className = 'px-3 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold rounded-xl cursor-not-allowed';
-                    addTermBtn.innerHTML = '<i class="fas fa-check text-teal-600 mr-1"></i> All 3 Terms Added';
+                    addTermBtn.innerHTML = '<i class="fas fa-check text-teal-600 mr-1"></i> All ' + allTerms.length + ' Periods Added';
                 } else {
                     addTermBtn.disabled = false;
                     addTermBtn.className = 'px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs';
-                    addTermBtn.innerHTML = '<i class="fas fa-plus"></i> Add Term Box';
+                    addTermBtn.innerHTML = '<i class="fas fa-plus"></i> Add Period';
                 }
             }
 
@@ -1825,19 +1832,18 @@
 
             if (!Array.isArray(subject.configuredTerms)) subject.configuredTerms = [];
 
-            const allTerms = ['T1', 'T2', 'T3'];
+            const allTerms = AppLogic.getAcademicPeriods(subject).map(period => period.key);
             const unconfigured = allTerms.filter(t => !subject.configuredTerms.includes(t));
 
             if (unconfigured.length === 0) {
-                alert("All 3 terms (Term 1, Term 2, Term 3) are already configured for this subject.");
+                alert("All assessment periods for this curriculum model are already configured.");
                 return;
             }
 
-            const nextTerm = unconfigured[0]; // Next available term: T1, then T2, then T3
+            const nextTerm = unconfigured[0]; // Next available period in this curriculum.
             subject.configuredTerms.push(nextTerm);
 
-            const termOrder = { 'T1': 1, 'T2': 2, 'T3': 3 };
-            subject.configuredTerms.sort((a, b) => (termOrder[a] || 99) - (termOrder[b] || 99));
+            subject.configuredTerms.sort((a, b) => allTerms.indexOf(a) - allTerms.indexOf(b));
 
             // Initialize default assessment boxes for newly added term
             if (!subject.assessmentBoxes) subject.assessmentBoxes = {};
@@ -1860,11 +1866,11 @@
 
             const configuredTerms = Array.isArray(subject.configuredTerms) && subject.configuredTerms.length > 0
                 ? subject.configuredTerms
-                : ['T1'];
+                : [AppLogic.getAcademicPeriods(subject)[0].key];
 
             if (!subject.assessmentBoxes) subject.assessmentBoxes = {};
 
-            const termMap = { 'T1': 'Term 1', 'T2': 'Term 2', 'T3': 'Term 3' };
+            const termMap = Object.fromEntries(AppLogic.getAcademicPeriods(subject).map(period => [period.key, period.label]));
 
             configuredTerms.forEach(termKey => {
                 // Ensure assessment boxes array exists
@@ -1883,7 +1889,7 @@
                     <!-- Term Box Header -->
                     <div class="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200 mb-6">
                         <div>
-                            <span class="text-[10px] uppercase font-bold text-teal-700 tracking-wider block">Academic Term</span>
+                            <span class="text-[10px] uppercase font-bold text-teal-700 tracking-wider block">Assessment Period</span>
                             <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2">
                                 <i class="fas fa-calendar-alt text-teal-600"></i> ${termMap[termKey] || termKey} Workspace
                             </h3>
@@ -2045,8 +2051,8 @@
                     <div>
                         <div class="flex justify-between items-start mb-2">
                             <div>
-                                <span class="text-[9px] font-bold text-purple-700 uppercase tracking-wider block">Term Examination</span>
-                                <h4 class="text-sm font-bold text-slate-900">Term Examination</h4>
+                                <span class="text-[9px] font-bold text-purple-700 uppercase tracking-wider block">${AppLogic.getPeriodExamLabel(subject, termKey)}</span>
+                                <h4 class="text-sm font-bold text-slate-900">${AppLogic.getPeriodExamLabel(subject, termKey)}</h4>
                             </div>
                             <button onclick="deleteAssessmentBox('${termKey}', 'TERM')" class="text-slate-400 hover:text-red-500 text-xs p-1 cursor-pointer" title="Remove Box">
                                 <i class="fas fa-times"></i>
@@ -2075,7 +2081,7 @@
                             <i class="fas fa-layer-group text-purple-600"></i> Configure Coverage
                         </button>
                         <button onclick="generateAssessmentFromBox('${subject.id}', '${termKey}', 'TERM')" class="w-full py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer">
-                            <i class="fas fa-copy"></i> Prepare Term Exam (${termCount} Items)
+                            <i class="fas fa-copy"></i> Prepare ${AppLogic.getPeriodExamLabel(subject, termKey)} (${termCount} Items)
                         </button>
                     </div>
                 `;
@@ -2095,13 +2101,13 @@
             const allTypes = [
                 { type: 'S1', label: '1st Summative Test' },
                 { type: 'S2', label: '2nd Summative Test' },
-                { type: 'TERM', label: 'Term Examination' }
+                { type: 'TERM', label: AppLogic.getPeriodExamLabel(subject, termKey) }
             ];
 
             const available = allTypes.filter(t => !existingBoxes.includes(t.type));
 
             if (available.length === 0) {
-                alert("All assessment boxes (1st Summative, 2nd Summative, Term Exam) have already been added to this term.");
+                alert("All assessment boxes have already been added to this period.");
                 return;
             }
 
@@ -2148,9 +2154,8 @@
         }
 
         function deleteAssessmentBox(termKey, assessmentType) {
-            if (!confirm(`Are you sure you want to remove this assessment box from ${termKey === 'T1' ? 'Term 1' : (termKey === 'T2' ? 'Term 2' : 'Term 3')}?`)) return;
-
             const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
+            if (!confirm(`Are you sure you want to remove this assessment box from ${AppLogic.getPeriodLabel(subject, termKey)}?`)) return;
             if (!subject || !subject.assessmentBoxes || !Array.isArray(subject.assessmentBoxes[termKey])) return;
 
             subject.assessmentBoxes[termKey] = subject.assessmentBoxes[termKey].filter(t => t !== assessmentType);
@@ -2170,11 +2175,11 @@
             const bankTitleMap = {
                 'S1': '1st Summative Test',
                 'S2': '2nd Summative Test',
-                'ADDITIONAL': 'Additional Competencies for Term Exam'
+                'ADDITIONAL': 'Additional Competencies for ' + AppLogic.getPeriodExamLabel(subject, termKey)
             };
 
             const subTitleElem = document.getElementById('modal-bank-subtitle');
-            if (subTitleElem) subTitleElem.innerText = `${bankTitleMap[bankType] || bankType} (${termKey === 'T1' ? 'Term 1' : (termKey === 'T2' ? 'Term 2' : 'Term 3')})`;
+            if (subTitleElem) subTitleElem.innerText = `${bankTitleMap[bankType] || bankType} (${AppLogic.getPeriodLabel(subject, termKey)})`;
 
             const titleElem = document.getElementById('modal-bank-title');
             if (titleElem) titleElem.innerText = `Manage Competencies — ${subject.name}`;
@@ -2351,7 +2356,7 @@
             }
 
             const subTitleElem = document.getElementById('coverage-modal-subtitle');
-            if (subTitleElem) subTitleElem.innerText = `Term Examination Coverage (${termKey === 'T1' ? 'Term 1' : (termKey === 'T2' ? 'Term 2' : 'Term 3')})`;
+            if (subTitleElem) subTitleElem.innerText = `${AppLogic.getPeriodExamLabel(subject, termKey)} Coverage (${AppLogic.getPeriodLabel(subject, termKey)})`;
 
             updateCoveragePreview();
 
@@ -2487,8 +2492,8 @@
             const targetElem = document.getElementById('exam-target');
             if (targetElem) targetElem.value = assessmentType;
 
-            const termMap = { 'T1': 'Term 1', 'T2': 'Term 2', 'T3': 'Term 3' };
-            const typeMap = { 'S1': '1st Summative Test', 'S2': '2nd Summative Test', 'TERM': 'Term Examination' };
+            const termMap = Object.fromEntries(AppLogic.getAcademicPeriods(subject).map(period => [period.key, period.label]));
+            const typeMap = { 'S1': '1st Summative Test', 'S2': '2nd Summative Test', 'TERM': AppLogic.getPeriodExamLabel(subject, termKey) };
 
             const badgeElem = document.getElementById('setup-modal-target-badge');
             if (badgeElem) badgeElem.innerText = `${typeMap[assessmentType] || assessmentType} (${termMap[termKey] || termKey})`;
@@ -2660,17 +2665,28 @@
         function addSubject() {
             const inputName = document.getElementById('new-subject-name');
             if (inputName) inputName.value = '';
-            const inputGrade = document.getElementById('new-subject-grade');
-            if (inputGrade) inputGrade.value = 'Grade 11';
-            const selectTerm = document.getElementById('new-subject-initial-term');
-            if (selectTerm) selectTerm.value = 'T1';
+            document.getElementById('new-subject-curriculum').value = '';
+            updateNewSubjectCurriculum();
 
             const modal = document.getElementById('subject-modal');
             if (modal) {
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
             }
-            if (inputName) inputName.focus();
+            document.getElementById('new-subject-curriculum').focus();
+        }
+
+        function updateNewSubjectCurriculum() {
+            const model = AppLogic.curriculumModels[document.getElementById('new-subject-curriculum').value];
+            document.getElementById('new-subject-details').disabled = !model;
+            document.getElementById('create-subject-btn').disabled = !model;
+            document.getElementById('new-subject-grade').value = model?.grade || '';
+            document.getElementById('new-subject-initial-term').innerHTML = model
+                ? model.periods.map(period => `<option value="${period.key}">${period.label}</option>`).join('')
+                : '';
+            document.getElementById('new-subject-curriculum-description').textContent = model
+                ? model.periods.map(period => period.label).join(' • ')
+                : 'Select a model to continue.';
         }
 
         function closeSubjectModal() {
@@ -2682,17 +2698,25 @@
         }
 
         function confirmAddSubject() {
+            const curriculumModel = document.getElementById('new-subject-curriculum').value;
+            const curriculum = AppLogic.curriculumModels[curriculumModel];
+            if (!curriculum) {
+                document.getElementById('new-subject-curriculum').focus();
+                return;
+            }
             const name = document.getElementById('new-subject-name').value.trim();
             if (!name) return;
 
             const gradeLevel = document.getElementById('new-subject-grade').value.trim() || 'Senior High School';
-            const initialTerm = document.getElementById('new-subject-initial-term').value || 'T1';
-            const id = Date.now().toString();
+            const initialTerm = document.getElementById('new-subject-initial-term').value;
+            if (!curriculum.periods.some(period => period.key === initialTerm)) return;
+            const id = 'sub-' + Date.now() + '-' + Math.floor(Math.random() * 1000000);
 
             const newSub = {
                 id: id,
                 name: name,
                 gradeLevel: gradeLevel,
+                curriculumModel,
                 schoolYearId: state.currentSchoolYearId,
                 configuredTerms: [initialTerm],
                 competencies: []
@@ -2710,19 +2734,19 @@
             const subject = state.subjects.find(s => s.id === state.currentSubjectId && s.schoolYearId === state.currentSchoolYearId);
             if (!subject) return;
 
-            const configured = Array.isArray(subject.configuredTerms) ? subject.configuredTerms : ['T1'];
-            const allTerms = ['T1', 'T2', 'T3'];
+            const configured = Array.isArray(subject.configuredTerms) ? subject.configuredTerms : [AppLogic.getAcademicPeriods(subject)[0].key];
+            const allTerms = AppLogic.getAcademicPeriods(subject).map(period => period.key);
             const unconfigured = allTerms.filter(t => !configured.includes(t));
 
             if (unconfigured.length === 0) {
-                alert("All 3 terms (Term 1, Term 2, Term 3) are already configured for this subject.");
+                alert("All assessment periods for this curriculum model are already configured.");
                 return;
             }
 
             const selectElem = document.getElementById('unconfigured-term-select');
             if (selectElem) {
                 selectElem.innerHTML = unconfigured.map(t => {
-                    const label = t === 'T1' ? 'Term 1 (T1)' : (t === 'T2' ? 'Term 2 (T2)' : 'Term 3 (T3)');
+                    const label = AppLogic.getPeriodLabel(subject, t);
                     return `<option value="${t}">${label}</option>`;
                 }).join('');
             }
@@ -2748,14 +2772,14 @@
 
             const selectElem = document.getElementById('unconfigured-term-select');
             const selectedTerm = selectElem ? selectElem.value : null;
-            if (!selectedTerm) return;
+            const allTerms = AppLogic.getAcademicPeriods(subject).map(period => period.key);
+            if (!allTerms.includes(selectedTerm)) return;
 
-            if (!Array.isArray(subject.configuredTerms)) subject.configuredTerms = ['T1'];
+            if (!Array.isArray(subject.configuredTerms)) subject.configuredTerms = [AppLogic.getAcademicPeriods(subject)[0].key];
 
             if (!subject.configuredTerms.includes(selectedTerm)) {
                 subject.configuredTerms.push(selectedTerm);
-                const termOrder = { 'T1': 1, 'T2': 2, 'T3': 3 };
-                subject.configuredTerms.sort((a, b) => (termOrder[a] || 99) - (termOrder[b] || 99));
+                subject.configuredTerms.sort((a, b) => allTerms.indexOf(a) - allTerms.indexOf(b));
 
                 state.currentTerm = selectedTerm;
                 saveToLocalStorage();

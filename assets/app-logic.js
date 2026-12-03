@@ -5,6 +5,43 @@
 const AppLogic = {
     bloomLevels: ['Remembering', 'Understanding', 'Applying', 'Analyzing', 'Evaluating'],
 
+    curriculumModels: {
+        trimester: {
+            label: 'Three terms', grade: 'Grade 11',
+            periods: [
+                { key: 'T1', label: 'Term 1', exam: 'Term Examination' },
+                { key: 'T2', label: 'Term 2', exam: 'Term Examination' },
+                { key: 'T3', label: 'Term 3', exam: 'Term Examination' }
+            ]
+        },
+        'semester-quarterly': {
+            label: 'Two semesters / Four quarters', grade: 'Grade 12',
+            periods: [
+                { key: 'Q1', label: '1st Semester — Midterm (Q1)', exam: 'Midterm Examination' },
+                { key: 'Q2', label: '1st Semester — Final (Q2)', exam: 'Final Examination' },
+                { key: 'Q3', label: '2nd Semester — Midterm (Q3)', exam: 'Midterm Examination' },
+                { key: 'Q4', label: '2nd Semester — Final (Q4)', exam: 'Final Examination' }
+            ]
+        }
+    },
+
+    getCurriculum(subject) {
+        // Older subjects retain their original three-term structure, regardless of grade text.
+        return this.curriculumModels[subject?.curriculumModel] || this.curriculumModels.trimester;
+    },
+
+    getAcademicPeriods(subject) {
+        return this.getCurriculum(subject).periods;
+    },
+
+    getPeriodLabel(subject, key) {
+        return this.getAcademicPeriods(subject).find(period => period.key === key)?.label || key;
+    },
+
+    getPeriodExamLabel(subject, key) {
+        return this.getAcademicPeriods(subject).find(period => period.key === key)?.exam || 'Term Examination';
+    },
+
     estimateInitialRequests(slots) {
         const generationGroups = new Map();
         const reviewGroups = new Map();

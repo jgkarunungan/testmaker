@@ -87,6 +87,8 @@ const AppSession = {
             schoolYearId: session.schoolYearId,
             assessmentScope: session.assessmentScope ? { ...session.assessmentScope } : null,
             subjectName: session.subjectName,
+            gradeLevel: session.gradeLevel || null,
+            curriculumModel: session.curriculumModel || null,
             examTitle: session.examTitle,
             category: session.category,
             requestedModel: session.lockedModel,
@@ -233,6 +235,8 @@ const AppSession = {
             sessionId: `sess_${Date.now()}_${Math.floor(Math.random()*1000)}`,
             status: 'IN_PROGRESS', // IN_PROGRESS | PAUSED | COMPLETED | FAILED
             subjectName: subject.name,
+            gradeLevel: subject.gradeLevel || null,
+            curriculumModel: subject.curriculumModel || null,
             subjectId: String(subject.id),
             schoolYearId: subject.schoolYearId || null,
             assessmentScope: scope ? JSON.parse(JSON.stringify(scope)) : null,

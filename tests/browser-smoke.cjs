@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.6.4');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.7.0');
         assert.deepEqual(pageErrors, []);
         const presetId = await evaluate('state.subjects[0].id');
         await evaluate(`
@@ -103,6 +103,92 @@ async function main() {
         await reload();
         assert.equal(await evaluate('state.subjects.some(sub => sub.id === ' + JSON.stringify(presetId) + ')'), false);
         console.log('PASS: real delete controls and a complete page reload preserve preset deletion.');
+
+        await evaluate(`
+            window.curriculumAlerts=[];
+            window.alert=message=>curriculumAlerts.push(message);
+            window.legacySubjects=JSON.stringify(state.subjects);
+            document.querySelector('button[onclick="addSubject()"]').click();
+        `);
+        assert.equal(await evaluate("document.getElementById('new-subject-details').disabled"),true);
+        assert.equal(await evaluate("document.getElementById('create-subject-btn').disabled"),true);
+        await evaluate("confirmAddSubject()");
+        assert.equal(await evaluate('JSON.stringify(state.subjects)===legacySubjects'),true);
+        await evaluate(`
+            document.getElementById('new-subject-curriculum').value='trimester';
+            document.getElementById('new-subject-curriculum').dispatchEvent(new Event('change'));
+        `);
+        assert.deepEqual(await evaluate("Array.from(document.getElementById('new-subject-initial-term').options,o=>o.value)"),['T1','T2','T3']);
+        assert.equal(await evaluate("document.getElementById('new-subject-grade').value"),'Grade 11');
+        await evaluate(`
+            document.getElementById('new-subject-name').value='Three-term Science';
+            document.getElementById('new-subject-initial-term').value='T2';
+            document.getElementById('create-subject-btn').click();
+            window.trimesterSubjectId=state.currentSubjectId;
+            addTermBox();addTermBox();
+        `);
+        assert.deepEqual(await evaluate('state.subjects.find(s=>s.id===trimesterSubjectId).configuredTerms'),['T1','T2','T3']);
+        assert.equal(await evaluate("document.getElementById('add-term-btn').disabled"),true);
+        await evaluate(`
+            addSubject();
+            document.getElementById('new-subject-curriculum').value='semester-quarterly';
+            document.getElementById('new-subject-curriculum').dispatchEvent(new Event('change'));
+        `);
+        assert.deepEqual(await evaluate("Array.from(document.getElementById('new-subject-initial-term').options,o=>o.value)"),['Q1','Q2','Q3','Q4']);
+        assert.equal(await evaluate("document.getElementById('new-subject-grade').value"),'Grade 12');
+        await evaluate(`
+            document.getElementById('new-subject-name').value='Semester Science';
+            document.getElementById('new-subject-initial-term').value='Q4';
+            document.getElementById('create-subject-btn').click();
+            window.semesterSubjectId=state.currentSubjectId;
+            document.getElementById('add-term-btn').click();
+            openAddTermModal();
+        `);
+        assert.deepEqual(await evaluate("Array.from(document.getElementById('unconfigured-term-select').options,o=>o.value)"),['Q2','Q3']);
+        await evaluate(`
+            document.getElementById('unconfigured-term-select').value='Q3';confirmAddTerm();
+            addTermBox();
+            var semester=state.subjects.find(s=>s.id===semesterSubjectId);
+            semester.competencies=['Q1','Q2','Q3','Q4'].flatMap(term=>['S1','S2','ADDITIONAL'].map(bank=>({
+                id:term+'-'+bank,title:'Explain forces',hours:1,term,bank,schoolYearId:semester.schoolYearId
+            })));
+            semester.assessmentBoxes=Object.fromEntries(semester.configuredTerms.map(term=>[term,['S1','S2','TERM']]));
+            saveToLocalStorage();renderSubjectWorkspace();
+        `);
+        assert.deepEqual(await evaluate('state.subjects.find(s=>s.id===semesterSubjectId).configuredTerms'),['Q1','Q2','Q3','Q4']);
+        assert.equal(await evaluate("document.getElementById('add-term-btn').disabled"),true);
+        assert.match(await evaluate("document.getElementById('term-boxes-container').textContent"),/1st Semester — Midterm \(Q1\)/);
+        assert.match(await evaluate("document.getElementById('term-boxes-container').textContent"),/2nd Semester — Final \(Q4\)/);
+        await evaluate('addTermBox()');
+        assert.match(await evaluate('curriculumAlerts.at(-1)'),/already configured/);
+        assert.deepEqual(await evaluate(`['Q1','Q2','Q3','Q4'].map(key=>AppLogic.getAssessmentCompetencies(semester,key,'TERM').map(c=>c.id))`),
+            ['Q1','Q2','Q3','Q4'].map(key=>['S1','S2','ADDITIONAL'].map(bank=>key+'-'+bank)));
+        await evaluate(`
+            generateAssessmentFromBox(semesterSubjectId,'Q4','TERM');
+            openManageCompetenciesModal(semesterSubjectId,'Q4','ADDITIONAL');
+        `);
+        assert.match(await evaluate("document.getElementById('modal-bank-subtitle').textContent"),/Final Examination.*2nd Semester/);
+        assert.match(await evaluate("document.getElementById('exam-title').value"),/Final Examination.*2nd Semester.*Q4/);
+        await evaluate(`
+            closeManageCompetenciesModal();
+            closeAssessmentSetupModal();
+            window.quarterSession=AppSession.createSession(semester,AppLogic.getAssessmentCompetencies(semester,'Q4','TERM'),
+                12,'A',document.getElementById('exam-title').value,'manual','low',{termKey:'Q4',target:'TERM'});
+            window.quarterMetadata=AppSession.getResultMetadata(quarterSession,0);
+        `);
+        assert.equal(await evaluate('quarterMetadata.curriculumModel'),'semester-quarterly');
+        assert.deepEqual(await evaluate('quarterMetadata.assessmentRoster.map(c=>c.term)'),['Q4','Q4','Q4']);
+        assert.equal(await evaluate('ExamDocx.profile(quarterMetadata).grade'),'GRADE 12');
+        assert.equal(await evaluate('ExamDocx.profile(quarterMetadata).heading'),'SECOND SEMESTER FINAL EXAMINATION IN');
+        const semesterId=await evaluate('semesterSubjectId');
+        const trimesterId=await evaluate('trimesterSubjectId');
+        await reload();
+        assert.equal(await evaluate('state.subjects.find(s=>s.id==='+JSON.stringify(semesterId)+').curriculumModel'),'semester-quarterly');
+        assert.deepEqual(await evaluate('state.subjects.find(s=>s.id==='+JSON.stringify(semesterId)+').configuredTerms'),['Q1','Q2','Q3','Q4']);
+        assert.equal(await evaluate('state.subjects.find(s=>s.id==='+JSON.stringify(trimesterId)+').curriculumModel'),'trimester');
+        assert.deepEqual(await evaluate('AppLogic.getAcademicPeriods({gradeLevel:"Grade 12"}).map(p=>p.key)'),['T1','T2','T3']);
+        assert.deepEqual(pageErrors,[]);
+        console.log('PASS: curriculum choice is required before subject creation; both models retain their periods after reload, quarterly coverage stays isolated, and Grade 12 export metadata uses the correct semester and exam.');
 
         await evaluate(`
             state.subjects = [{

@@ -16,14 +16,18 @@ const ExamDocx = {
     profile(metadata = {}, schoolYears = [], saved = {}) {
         const scope = metadata.assessmentScope || {};
         const term = { T1: 'UNANG', T2: 'IKALAWANG', T3: 'IKATLONG', T4: 'IKAAPAT NA' }[scope.termKey];
-        const heading = scope.target === 'TERM' && term ? term + ' TERMINONG PAGSUSULIT SA'
+        const quarterly = metadata.curriculumModel === 'semester-quarterly'
+            ? { Q1: 'FIRST SEMESTER MIDTERM', Q2: 'FIRST SEMESTER FINAL',
+                Q3: 'SECOND SEMESTER MIDTERM', Q4: 'SECOND SEMESTER FINAL' }[scope.termKey] : null;
+        const heading = scope.target === 'TERM' && quarterly ? quarterly + ' EXAMINATION IN'
+            : scope.target === 'TERM' && term ? term + ' TERMINONG PAGSUSULIT SA'
             : ['S1', 'S2'].includes(scope.target)
                 ? (scope.target === 'S1' ? 'UNANG' : 'IKALAWANG') + ' LAGUMANG PAGSUSULIT SA'
                 : (metadata.examTitle || 'PAGSUSULIT').toUpperCase();
         // Use the exam's school year, never another currently selected subject's year.
         const year = schoolYears.find(entry => entry.id === metadata.schoolYearId)?.name
             || metadata.schoolYearId?.replace(/^sy[-_]/i, '') || '';
-        return { ...this.defaults, ...saved, heading, subject: (metadata.subjectName || '').toUpperCase(),
+        return { ...this.defaults, ...saved, ...(metadata.gradeLevel ? { grade: metadata.gradeLevel.toUpperCase() } : {}), heading, subject: (metadata.subjectName || '').toUpperCase(),
             schoolYear: year.replace(/^SY[:\s-]*/i, '').trim(), ...metadata.documentProfile };
     },
 

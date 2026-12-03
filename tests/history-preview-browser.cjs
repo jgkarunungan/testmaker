@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.6.3');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.6.4');
         assert.deepEqual(pageErrors, []);
 
 
@@ -164,6 +164,16 @@ async function main() {
         assert.equal(await evaluate("document.querySelectorAll('#results-content [data-field=stem]').length"),4);
         assert.equal(await evaluate("document.getElementById('download-docx-btn').disabled"),true);
         assert.equal(await evaluate("document.getElementById('download-saved-record').disabled"),false);
+        await evaluate(`
+            var selected=document.querySelector('#results-content [data-field="stem"]');
+            var range=document.createRange();range.selectNodeContents(selected);
+            window.getSelection().removeAllRanges();window.getSelection().addRange(range);
+            document.getElementById('refine-toolbar').classList.remove('hidden');
+            document.dispatchEvent(new MouseEvent('mouseup'));
+            openRefineDialog();
+        `);
+        assert.equal(await evaluate("document.getElementById('refine-toolbar').classList.contains('hidden')"),true);
+        assert.equal(await evaluate("document.getElementById('refine-modal').classList.contains('hidden')"),true);
         assert.equal(await evaluate('JSON.stringify(state.history)===conflictedBefore'),true);
         assert.equal(await evaluate(`(()=>{
             try{AppLogic.validateAssessmentCoverage(conflicted);return false;}catch{return true;}
@@ -181,6 +191,15 @@ async function main() {
         await evaluate('showResults(validCoverage)');
         assert.equal(await evaluate("document.getElementById('download-docx-btn').disabled"),false);
         assert.equal(await evaluate("!!document.getElementById('exam-coverage-warning')"),false);
+        await evaluate(`
+            var selected=document.querySelector('#results-content [data-field="stem"]');
+            var range=document.createRange();range.selectNodeContents(selected);
+            window.getSelection().removeAllRanges();window.getSelection().addRange(range);
+            document.dispatchEvent(new MouseEvent('mouseup'));
+        `);
+        assert.equal(await evaluate("document.getElementById('refine-toolbar').classList.contains('hidden')"),false);
+        await evaluate("closeResults(); showResults(validCoverage)");
+        assert.equal(await evaluate("document.getElementById('refine-toolbar').classList.contains('hidden')"),true);
         assert.deepEqual(pageErrors,[]);
         console.log('PASS: unordered metadata maps validate; conflicted records open read-only with exact backup, strict validation remains active, and valid exams restore export controls.');
         console.log('PASS: nested synced exam opens through the actual history button, retains all content after reload, tolerates missing timestamps and reports invalid previews without discarding data.');

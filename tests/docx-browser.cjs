@@ -90,7 +90,7 @@ async function main() {
             throw new Error('Page did not finish initializing.');
         }
         await reload();
-        assert.equal(await evaluate('APP_VERSION'), 'v1.6.3');
+        assert.equal(await evaluate('APP_VERSION'), 'v1.6.4');
         assert.deepEqual(pageErrors, []);
 
         const fixturePath = process.env.TESTMAKER_DOCX_FIXTURE;
